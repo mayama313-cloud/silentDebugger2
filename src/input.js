@@ -1,0 +1,128 @@
+import { clamp,mix } from './space.js'
+
+export class Controls{
+ constructor(app){
+  this.app=app
+  this.canvas=app.canvas
+  this.keys=new Set()
+  this.reset()
+  const on=(name,fn,opts)=>window.addEventListener(name,fn,opts)
+  on('keydown',e=>this.key(e))
+  on('keyup',e=>this.keys.delete(e.code))
+  on('mousedown',e=>{
+   const {mode}=this.app
+   if(mode==='intro'||mode==='ending'){
+    if(e.button===0&&document.pointerLockElement===this.canvas)this.app.skip()
+    return
+   }
+   if(mode!=='play'||e.target!==this.canvas)return
+   e.preventDefault();app.audio.start()
+   if(!document.pointerLockElement)this.lock()
+   if(e.button===0){this.fire=true;this.tap=true}
+   if(e.button===2)this.aim=true
+  })
+  on('mouseup',e=>{
+   if(e.button===0)this.fire=false
+   if(e.button===2)this.aim=false
+  })
+  on('mousemove',e=>{
+   if(app.mode!=='play'||document.pointerLockElement!==this.canvas&&!(e.buttons&3))return
+   const {settings:s,sim}=app
+   const sensitivity=.00208*s.sensitivity*mix(1,s.ads,sim.p.aim)
+   sim.turn(clamp(e.movementX,-480,480)*sensitivity,clamp(e.movementY,-480,480)*sensitivity*(s.invert?1:-1))
+  })
+  on('wheel',e=>{
+   if(app.mode!=='play'||!e.deltaY)return
+   e.preventDefault()
+   if(performance.now()-this.lastWheel<125)return
+   this.lastWheel=performance.now();app.sim.cycle(Math.sign(e.deltaY))
+  },{passive:false})
+  on('contextmenu',e=>{if(app.mode==='play'||app.cinematic)e.preventDefault()})
+  document.addEventListener('pointerlockchange',()=>{
+   if(document.pointerLockElement===this.canvas){
+    if(app.mode!=='play'&&!app.cinematic&&!app.busy)document.exitPointerLock()
+    this.locked=true
+   }else{
+    if(this.locked&&app.mode==='play')app.pause()
+    this.locked=false
+   }
+  })
+  on('blur',()=>{this.reset();if(app.mode==='play')app.pause()})
+  document.addEventListener('visibilitychange',()=>{
+   if(document.hidden){
+    if(app.mode==='play')app.pause()
+    app.audio.ctx?.suspend().catch(()=>{})
+   }else app.audio.ctx?.resume().catch(()=>{})
+   app.lastFrame=performance.now()
+  })
+ }
+ lock(){
+  if(document.pointerLockElement||!this.canvas.requestPointerLock)return
+  try{this.canvas.requestPointerLock()?.catch(()=>this.unavailable())}catch{this.unavailable()}
+ }
+ unavailable(){
+  if(this.app.mode==='play')this.app.notify('画面をクリックでマウス固定　／　右ドラッグ・矢印キーでも視点移動')
+ }
+ release(){
+  this.locked=false
+  if(document.pointerLockElement===this.canvas)document.exitPointerLock()
+  this.reset()
+ }
+ reset(){
+  this.keys.clear()
+  this.fire=this.tap=this.aim=this.jump=false
+  this.lastWheel=-Infinity
+ }
+ key(e){
+  if(this.app.busy||e.metaKey||e.ctrlKey||e.altKey||e.code==='F11')return
+  const {app}=this,{sim,mode}=app,key=e.code
+  if(!e.repeat&&key==='KeyM'){app.act('mute');return}
+  if(app.cinematic){
+   if(!e.repeat&&['Enter','Escape','Space'].includes(key)){e.preventDefault();app.skip()}
+   return
+  }
+  if(mode!=='play'){
+   if(e.repeat)return
+   if(key==='Escape'||key==='Tab'&&mode==='map'){
+    e.preventDefault()
+    if(performance.now()-app.pausedAt>180)app.back()
+   }else if(['ArrowUp','ArrowDown'].includes(key)&&!e.target.matches('input,select')){
+    e.preventDefault()
+    const all=[...app.menu.querySelectorAll('button:enabled')]
+    if(!all.length)return
+    let i=all.indexOf(document.activeElement)
+    if(i<0)i=all.findIndex(b=>b.classList.contains('primary'))
+    else i=(i+(key==='ArrowUp'?-1:1)+all.length)%all.length
+    all[Math.max(0,i)].focus()
+   }else if(key==='Enter'&&!e.target.matches('button,input,select')){
+    e.preventDefault();app.menu.querySelector('button.primary:enabled')?.click()
+   }
+   return
+  }
+  if(key==='Escape'||key==='Tab'||key==='Space'||key.startsWith('Arrow'))e.preventDefault()
+  if(e.repeat)return
+  this.keys.add(key)
+  switch(key){
+   case 'KeyE':sim.interact();app.events();break
+   case 'KeyR':sim.reload();break
+   case 'KeyQ':sim.cycle(1);break
+   case 'KeyC':break
+   case 'KeyF':sim.p.torch=!sim.p.torch;sim.sound('ping',null,.62);break
+   case 'Space':this.jump=true;break
+   case 'KeyP':case 'Escape':app.pause();break
+   case 'Tab':app.open('map');break
+   default:if(/^Digit[1-4]$/.test(key))sim.equip(Number(key.slice(-1))-1)
+  }
+ }
+ sample(){
+  const has=k=>this.keys.has(k)
+  const v={
+   x:+has('KeyD')-has('KeyA'),z:+has('KeyW')-has('KeyS'),
+   yaw:+has('ArrowRight')-has('ArrowLeft'),pitch:+has('ArrowUp')-has('ArrowDown'),
+   run:has('ShiftLeft')||has('ShiftRight'),jump:this.jump,crouch:has('KeyC'),
+   fire:this.fire||this.tap,aim:this.aim
+  }
+  this.jump=this.tap=false
+  return v
+ }
+}

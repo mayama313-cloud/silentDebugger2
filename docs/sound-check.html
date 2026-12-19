@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#071119">
+<title>PALE ORBIT　|　効果音の聴き比べ</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--main:#ffc26a;--ice:#84e1ef;--edge:#7babc336;--muted:#9fb8c5;font:16px system-ui,"Yu Gothic UI",sans-serif}
+body{min-height:100svh;display:grid;place-items:center;margin:0;padding:clamp(12px,4vw,46px);background:radial-gradient(ellipse at 70% 90%,#152e3f,transparent 80%),#040b12;color:#ebf6ff}
+main{width:min(100%,760px);min-width:0}
+header,footer,.transport,.choice,.markers{display:flex;align-items:center}
+header,footer{justify-content:space-between}
+header{border-bottom:1px solid var(--edge);padding-bottom:18px;margin-bottom:24px}
+header span,time,b{font:600 .82rem ui-monospace,Consolas,monospace;letter-spacing:.12em;color:var(--ice)}
+header strong{letter-spacing:.24em;font-size:1.03rem}
+header strong:before{content:'';display:inline-block;width:.87em;height:.87em;border:2px solid var(--ice);border-radius:100%;margin-right:.72em;vertical-align:-.12em;box-shadow:0 0 16px #7ddbec45}
+h1{font-size:clamp(1.4rem,4vw,2rem);letter-spacing:.05em;margin:0}
+p,footer{color:var(--muted);line-height:1.8;font-size:.89rem}
+section{background:#06111cef;border:1px solid var(--edge);padding:clamp(14px,3.8vw,30px);margin:22px 0 17px;border-radius:6px}
+button{font:inherit;font-weight:600;font-size:.96rem;background:#0d1d29;border:1px solid #7493aa55;border-radius:4px;padding:.76em 1em;color:inherit;cursor:pointer}
+button:hover,button:focus-visible{background:#203646;border-color:#88defa}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--ice);outline-offset:3px}
+.choice{gap:12px}
+.choice button{flex:1;text-align:left;padding:14px 16px}
+button[aria-pressed=true]{border-color:var(--main);background:#ffc26a14}
+button[aria-pressed=true] b{color:var(--main)}
+.choice b{display:block;font-size:1.1rem;margin-bottom:6px}
+.seek{position:relative;display:grid;gap:0;margin:25px 0 7px;background:repeating-linear-gradient(90deg,#a1e5ff0e 0px,#a1e5ff0e 1px,transparent 1px,transparent calc(100% / 13))}
+canvas{width:100%;height:65px}
+.seek i{position:absolute;top:0;bottom:0;width:2px;background:var(--main);pointer-events:none}
+.seek input{appearance:none;position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize}
+.seek:focus-within{outline:2px solid var(--ice)}
+.markers{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:16px 0 25px}
+.markers button{font-size:.84rem;color:#bad0db;padding:.68em .15em;background:transparent}
+.markers button[aria-current=true]{color:var(--ice);border-color:#6cb0c1a8;background:#12344177}
+.transport{gap:14px;flex-wrap:wrap}
+#play{background:var(--main);color:#121a23;min-width:7.8em}
+time{margin-left:auto;color:#c9dfeb;letter-spacing:.02em;font-size:.95rem}
+footer{flex-wrap:wrap;gap:12px}
+a{color:var(--ice);text-underline-offset:.25em;text-decoration-thickness:1px}
+[hidden]{display:none}
+@media(max-width:520px){.choice button{font-size:.82em;padding:10px}.choice,.transport{gap:8px}.transport button{min-width:0!important;padding:9px 12px;font-size:.87rem}time{font-size:.78rem}.markers button{font-size:.76rem}header span{font-size:.65em}header strong{font-size:.86em}}
+</style>
+</head>
+<body>
+<main>
+<header><strong>PALE ORBIT</strong><span>SOUND CHECK</span></header>
+<h1>効果音を聴き比べる</h1>
+<p>再生中に A と B を切り替えると、同じ場面から続けて聴けます。<br>銃声が鳴るので、最初は音量を控えめにしてください。</p>
+<section>
+<audio id="mix" preload="auto" src="audio-comparison.wav"></audio>
+<div class="choice">
+<button aria-pressed="false"><b>A　旧版</b>合成音</button>
+<button aria-pressed="true"><b>B　新版</b>録音と合成音</button>
+</div>
+<div class="seek">
+<canvas width="1300" height="130" aria-hidden="true"></canvas>
+<canvas width="1300" height="130" aria-hidden="true"></canvas>
+<input aria-label="再生位置（秒）" type="range" value="0" min="0" max="12.99" step=".01">
+<i></i>
+</div>
+<div class="markers">
+<button>足音</button><button>銃撃</button><button>再装填</button><button>襲撃</button>
+</div>
+<div class="transport">
+<button id="play">▶　再生</button>
+<button id="reset">最初から</button>
+<time>0.0 / 13.0 秒</time>
+</div>
+<p id="error" role="alert" hidden>再生できません。下の WAV ファイルを直接お試しください。</p>
+</section>
+<footer><span>BGM なし　／　各13秒の平均実効値を統一</span><a href="audio-comparison.wav">旧版から新版まで通して聴く（WAV）</a></footer>
+</main>
+<script>
+const peaks=[[0,0,0,0,0,0,44,34,23,15,11,9,9,7,7,44,38,29,17,11,10,9,9,6,6,44,30,20,13,11,9,9,7,6,44,31,23,16,11,10,9,7,6,44,40,33,19,13,10,9,8,7,32,44,37,23,17,12,10,8,8,8,44,37,29,19,14,11,9,9,8,44,39,32,18,12,11,10,8,7,6,7,5,5,4,4,4,3,71,67,61,54,37,29,23,22,16,20,16,11,17,13,11,9,7,6,5,4,4,4,3,3,71,71,73,80,74,79,79,74,80,71,79,77,74,81,71,60,45,38,30,25,27,16,20,15,15,15,10,11,8,7,6,5,5,4,4,4,3,3,3,2,49,51,20,37,50,32,21,26,23,21,17,16,12,11,9,9,7,5,4,4,4,3,3,2,50,56,42,27,17,14,12,51,38,15,11,10,58,47,15,14,12,10,11,8,8,6,6,6,5,4,4,4,3,3,59,41,59,62,44,57,57,49,39,31,28,59,65,36,66,44,35,58,62,40,23,17,72,70,60,58,62,57,57,64,55,53,61,56,45,58,48,52,57,53,40,41,34,30,23,24,27,27,20,22,52,36,48,21,13,14,11,9,9,7,6,6,5,4,71,70,83,79,69,83,72,75,80,78,73,62,60,62,56,38,53,55,65,42,28,18,18,14,14,11,10,9,8,7,7,6,5,4,4,4,3,3,3,2,2,2,2,2,1,1,1,1,1,1,1,1,1,0,0],[0,0,0,0,0,0,25,29,18,16,14,11,13,9,6,8,27,22,18,24,14,13,10,7,5,24,32,18,14,13,12,11,9,6,22,26,23,17,24,14,12,9,7,6,29,23,16,19,15,11,13,12,6,30,27,19,18,16,13,14,12,9,17,30,19,19,18,15,13,10,9,6,29,19,19,19,16,13,15,11,9,5,4,4,3,3,2,2,74,66,54,48,34,30,25,21,17,21,18,17,15,13,9,9,8,6,6,7,6,5,6,5,76,74,53,82,70,79,77,53,79,68,81,73,53,79,68,65,58,39,29,29,22,22,20,20,15,16,14,11,10,9,7,10,8,8,8,6,7,5,6,6,28,49,24,37,43,45,47,47,35,24,35,29,26,13,9,6,5,18,33,28,33,32,24,43,49,50,41,36,20,14,40,43,38,30,28,21,50,39,24,14,11,9,6,5,4,4,3,2,2,2,2,2,2,2,46,43,47,49,49,41,38,46,38,40,42,44,51,45,31,53,52,39,31,19,14,13,68,71,69,77,73,78,77,78,78,78,78,72,78,65,61,57,51,61,63,56,56,60,52,42,49,49,44,42,53,43,52,41,37,36,24,19,20,13,10,10,8,7,74,69,77,76,67,80,72,55,67,57,63,65,60,64,57,55,54,54,47,49,50,40,24,21,19,20,14,12,7,7,6,6,6,5,6,4,5,3,3,4,4,3,3,3,2,2,2,2,2,2,1,1,1,1,1]]
+const $=q=>document.querySelector(q),all=q=>[...document.querySelectorAll(q)]
+const sound=$('audio'),transport=$('#play'),seek=$('input')
+const choices=all('.choice button'),markers=all('.markers button')
+const length=13,times=[0,3.25,5.87,7.99]
+let which=1,position=0,playing=false,raf
+sound.volume=.7
+function draw(){
+ choices.forEach((button,i)=>button.setAttribute('aria-pressed',i===which))
+ all('canvas').forEach((c,i)=>{
+  let g=c.getContext('2d')
+  g.clearRect(0,0,c.width,c.height)
+  g.fillStyle=i===which?'#ffc26a':'#446476'
+  for(let [k,height] of peaks[i].entries()){
+   const h=1+height*.59
+   g.fillRect(k*4,65-h,3,2*h)
+  }
+ })
+}
+function display(){
+ $('time').textContent=position.toFixed(1)+' / 13.0 秒'
+ seek.value=position
+ $('.seek i').style.left=position/length*100+'%'
+ markers.forEach((b,i)=>b.setAttribute('aria-current',position>=times[i]&&position<(times[i+1]??length+.01)))
+ transport.textContent=playing?'Ⅱ　一時停止':'▶　再生'
+}
+function stop(){
+ playing=false;cancelAnimationFrame(raf);sound.pause();display()
+}
+function tick(){
+ if(!playing)return
+ if(!sound.seeking&&sound.readyState>1)position=Math.max(0,Math.min(length,sound.currentTime-length*which))
+ if(position>=length-.007){position=0;stop();return}
+ display();raf=requestAnimationFrame(tick)
+}
+function jump(t,run=playing){
+ position=Math.max(0,Math.min(length-.01,t))
+ sound.currentTime=position+which*length
+ if(run&&!playing){
+  playing=true
+  sound.play().catch(()=>{if(playing){stop();$('#error').hidden=false}})
+  raf=requestAnimationFrame(tick)
+ }
+ display()
+}
+choices.forEach((button,i)=>button.onclick=()=>{which=i;draw();jump(position)})
+markers.forEach((button,i)=>button.onclick=()=>jump(times[i],true))
+transport.onclick=()=>playing?stop():jump(position,true)
+$('#reset').onclick=()=>jump(0)
+seek.oninput=()=>jump(Number(seek.value))
+sound.onended=()=>{position=0;stop()}
+sound.onerror=()=>{$('#error').hidden=false;stop()}
+draw();display()
+</script>
+</body>
+</html>
