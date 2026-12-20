@@ -69,8 +69,8 @@ function roof(p,r,kit){
  box(p,M.gasket,mx,H+.08,mz,w,.16,d)
  for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){
   const x=r.x0+(i+.5)*W,z=r.z0+(j+.5)*D
-  box(p,hard?M.titanium:M.ceramic,x,H-.052,z,W-.028,.103,D-.023)
-  const lamp=r.kind==='fault'?M.amber:M.led
+  box(p,hard?M.dark:M.titanium,x,H-.052,z,W-.028,.103,D-.023)
+  const lamp=r.kind==='fault'||(i+3*j)%7===4?M.red:M.ice
   if(hall){
    const s=i?1:-1
    chandelier(p,mx+s*1.33,H-.29,z,.626,D-.555,lamp)
@@ -158,7 +158,7 @@ function wallSegment(p,s,kit){
  const q=group(p,s.x,0,s.z,s.yaw),H=s.room.h,kind=s.room.kind,len=s.len
  const openings=viewport(s)&&len>4
  const hard=industrial.includes(kind),hall=narrow.includes(kind)
- const color=hard?M.titanium:kind==='bunks'?M.soft:M.shell
+ const color=hard?M.titanium:kind==='bunks'?M.soft:M.rail
  const belt=hard?M.orange:kind==='lab'||kind==='med'?M.ocean:kind==='living'||kind==='lounge'?M.orange:M.lead
  const n=Math.max(1,Math.round(len/3)),w=len/n
  box(q,M.dark,0,H/2,-.018,len,H,.036)
@@ -172,12 +172,24 @@ function wallSegment(p,s,kit){
   let at=group(q,x,0,0)
   box(at,color,0,1.833,-.093,w-.019,2.62,.155,.042)
   const id=i===0&&!hall&&w>2.48&&kind!=='bunks'?0:hall?(i%3===1?0:2):hard?3:(i+1)%4
-  plate(at,hard?M.alloy:M.print,0,1.83,-.175,w-.052,2.553,a.wall(id))
+  plate(at,hard?M.rail:M.alloy,0,1.83,-.175,w-.052,2.553,a.wall(id))
   box(at,belt,0,2.998,-.18,w-.022,.16,.029)
   box(at,M.white,0,2.922,-.199,w-.04,.017,.008)
   for(let y of [.444,.712]){
    box(at,y<.5?M.rail:M.chrome,0,y,-.21,w-.046,.101,.064)
    box(at,M.gasket,0,y+.047,-.247,w-.09,.018,.024)
+  }
+  if(w>1.54){
+   for(const sign of [-1,1]){
+    const x=sign*(w*.5-.082)
+    box(at,M.lead,x,1.83,-.218,.138,2.32,.089,.016)
+    for(const y of [1.04,2.58])box(at,M.chrome,x,y,-.271,.062,.062,.025,.009)
+   }
+   for(let j=0;j<2;j++){
+    const y=2.695+j*.109
+    tube(at,j?M.brass:M.rail,[-w*.5,y,-.26],[w*.5,y,-.26],.046,.046,10)
+    tube(at,M.dark,[-.074,y,-.26],[.074,y,-.26],.065,.065,10)
+   }
   }
   // Recessed equipment trunk, accessible handrail and chamfered kick plate.
   box(at,M.gasket,0,.23,-.18,w-.024,.471,.36)

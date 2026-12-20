@@ -52,5 +52,5 @@ export async function checkAudio({page,click,mode}){
  assert.ok(state.includes('snarl')&&!state.includes('chain'))
  await click('back');await mode('title')
  assert.equal(await page.evaluate(()=>window.__orbit.audio.sources.size),0)
- console.log('Sound: worker, 8 previews, room decay, mute, cancellation and peak guard OK')
+ console.log('Sound: worker, 10 previews, room decay, mute, cancellation and peak guard OK')
 }

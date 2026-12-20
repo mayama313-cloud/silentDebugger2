@@ -1,3 +1,4 @@
+import { toggleKnife } from './arsenal.js'
 import { clamp,mix } from './space.js'
 
 export class Controls{
@@ -103,21 +104,30 @@ export class Controls{
   if(e.repeat)return
   this.keys.add(key)
   switch(key){
-   case 'KeyE':sim.interact();app.events();break
+   case 'KeyE':{
+    const {x,z}=this.sampleDirection()
+    sim.blink(x,z);break
+   }
+   case 'KeyG':sim.interact();app.events();break
    case 'KeyR':sim.reload();break
-   case 'KeyQ':sim.cycle(1);break
+   case 'KeyQ':sim.parry();break
    case 'KeyC':break
-   case 'KeyF':sim.p.torch=!sim.p.torch;sim.sound('ping',null,.62);break
+   case 'KeyF':toggleKnife(sim);break
+   case 'KeyT':if(sim.intro)break;sim.p.torch=!sim.p.torch;sim.sound('ping',null,.62);break
    case 'Space':this.jump=true;break
    case 'KeyP':case 'Escape':app.pause();break
    case 'Tab':app.open('map');break
    default:if(/^Digit[1-4]$/.test(key))sim.equip(Number(key.slice(-1))-1)
   }
  }
+ sampleDirection(){
+  const has=k=>this.keys.has(k)
+  return {x:+has('KeyD')-has('KeyA'),z:+has('KeyW')-has('KeyS')}
+ }
  sample(){
   const has=k=>this.keys.has(k)
   const v={
-   x:+has('KeyD')-has('KeyA'),z:+has('KeyW')-has('KeyS'),
+   ...this.sampleDirection(),
    yaw:+has('ArrowRight')-has('ArrowLeft'),pitch:+has('ArrowUp')-has('ArrowDown'),
    run:has('ShiftLeft')||has('ShiftRight'),jump:this.jump,crouch:has('KeyC'),
    fire:this.fire||this.tap,aim:this.aim

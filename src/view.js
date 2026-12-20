@@ -1,6 +1,7 @@
 import * as T from 'three'
 import panorama from '../assets/minamo.png'
 export { panorama }
+import { parry,dash } from './combat.js'
 import { Effects } from './effects.js'
 import { Creatures } from './creatures.js'
 import { WeaponView } from './weapon-view.js'
@@ -134,6 +135,10 @@ export class ShipView {
   camera.position.set(eye.x,eye.y,-eye.z)
   camera.rotation.set(pitch,-yaw,bob,'YXZ')
   camera.fov=this.settings.fov*mix(1,guns[p.gun].zoom,p.aim)+p.run*4.5+shake*1.4
+  const rush=p.warp/dash.trail,stop=p.stop/parry.stop
+  camera.fov+=(13*sin(PI*Math.sqrt(1-rush))-8*sin(PI*Math.sqrt(1-stop)))*power
+  camera.position.y-=power*.067*sin(PI*p.land/.2)
+  camera.rotation.z+=power*(.03*sin(PI*stop)-.022*sin(PI*rush))
   if(pose){
    camera.position.set(pose.x,pose.y,-pose.z)
    camera.rotation.set(pose.pitch,-pose.yaw,pose.roll||0,'YXZ')
@@ -146,6 +151,12 @@ export class ShipView {
   const u=this.materials.uniforms
   this.frame++
   gl.info.reset()
+  const boss=this.sim.intro
+  if(boss&&!pose){
+   const k=boss.age/boss.emerge
+   pose={x:boss.x+1.88*cos(k*PI),y:1.23+.55*cos(k*PI),z:boss.z-5.9+1.6*k,
+    yaw:Math.atan2(-1.88*cos(k*PI),5.9-1.6*k),pitch:-.25+.47*k,roll:.026*sin(PI*2*k),fov:57-7*k}
+  }
   this.cameraPose(s,t,pose)
   for(let act of this.animate)act(s,t,dt)
   this.actors?.update(s,t,dt)
@@ -159,7 +170,7 @@ export class ShipView {
   for(let l of u.hotspots.value)l.w=0
   u.hotspots.value[0].set(c.position.x+u.beam.value.x,c.position.y-.19+u.beam.value.y,c.position.z+u.beam.value.z,1.768*u.flashPower.value)
   u.colors.value[0].copy(u.kickColor.value)
-  this.fx?.update(s,t,dt)
+  this.fx?.update(s,t,p.stop?0:dt)
   if(!this.shadows.stage&&this.settings.quality!=='low')for(const r of this.rooms)r.fixed.visible=true
   this.shadows.draw(c)
   const visible=this.visibility.from(c,s.doors)

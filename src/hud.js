@@ -1,3 +1,4 @@
+import { parry,dash,guardPose } from './combat.js'
 import { Vector3 } from 'three'
 import { clamp, min, max, abs, sin, cos, PI, TAU, atan2, dist } from './space.js'
 import { guns,forms } from './arsenal.js'
@@ -144,6 +145,16 @@ function vitals(c,w,h,m,p){
  }
  const g=guns[p.gun],ammo=p.ammo[p.gun],danger=ammo<g.mag*.23,ax=w-m-186
  plate(c,ax,y,186,62)
+ for(const [i,key,cd] of [[0,'E',p.blinkCD],[1,'Q',p.parryCD]]){
+  const left=ax+96*i
+  plate(c,left,y-32,90,26)
+  txt(c,key+'  '+(cd?cd.toFixed(1):i?'PARRY':'BLINK'),left+45,y-18,14,cd?'#afadb0':ice,'center',mono)
+ }
+ if(p.knife){
+  txt(c,'F   /   KNIFE',ax+16,y+19,18,ice,'left',mono)
+  txt(c,'発光部を狙って刺突',ax+16,y+43,14,white)
+  return
+ }
  txt(c,pad(ammo),ax+16,y+25,32,danger?red:white,'left',mono,700)
  txt(c,g.model+'  '+g.name,ax+171,y+17,12,g.color,'right',mono,700)
  txt(c,p.reload?'再装填中':g.type,ax+171,y+34,13,white,'right')
@@ -224,7 +235,7 @@ function gunsList(c,s,w,y){
  c.save();c.globalAlpha=clamp(s.p.showGuns*3.85)
  const x=w*.5-225
  for(const [i,g] of guns.entries()){
-  const active=i===s.p.gun,have=i<s.unlocked,l=x+113*i
+  const active=!s.p.knife&&i===s.p.gun,have=i<s.unlocked,l=x+113*i
   plate(c,l,y,109,33,active?g.color:dark,4)
   txt(c,i+1,l+11,y+17,14,active?'#0b1117':have?g.color:'#afc2cc','left',mono)
   txt(c,have?g.name:'未入手',l+66,y+17,13,active?'#0b1117':have?white:'#afc2cc','center',have?mono:jp)
@@ -247,7 +258,7 @@ export class Hud{
   this.w=this.canvas.width/k;this.h=this.canvas.height/k
  }
  guidance(sim){
-  if(sim.goal.kind==='defend')return null
+  if(sim.goal.kind==='defend'&&!sim.hunt)return null
   const target=sim.target(),t=sim.s.time
   if(this.sim!==sim||this.goal!==target||this.next<t||this.door!==sim.world.doorKey){
    this.sim=sim;this.goal=target;this.door=sim.world.doorKey;this.next=t+.32
@@ -295,9 +306,61 @@ export class Hud{
   const c=this.ctx,{p,s,stage}=sim,t=s.time
   const w=this.w,h=this.h,m=Math.round(min(w,h)*.042),cx=w/2,cy=h/2
   c.clearRect(0,0,w,h)
-  if(p.hurt>0||p.hp<28){
+  const intro=sim.intro
+  if(intro){
+   const f=clamp(min(intro.age,intro.emerge-intro.age)*2)
+   c.fillStyle='#050406';c.fillRect(0,0,w,h*.098*f);c.fillRect(0,h-h*.098*f,w,h*.098*f)
+   c.save();c.globalAlpha=f*clamp(intro.age-3.6)
+   txt(c,'E C H O    /    擬 声 体',cx,h*.95,22,'#ffb198','center')
+   c.restore();return
+  }
+  if(p.warp||p.guard||p.stop){
+   const power=p.warp/dash.trail||p.stop/parry.stop||guardPose(p)
+   c.save();c.translate(cx,cy)
+   for(let i=0;i<52;i++){
+    c.rotate(TAU/52)
+    const r=h*(.28+(i*7%11)*.018)
+    c.globalAlpha=power*.61
+    line(c,r,0,r+h*.35*power,0,p.warp?ice:gold,i%3+1)
+   }
+   c.restore()
+   if(p.stop){
+    const f=1-p.stop/parry.stop
+    c.save();c.globalAlpha=clamp((1-f)*4)
+    c.fillStyle='rgba(22,63,78,.24)';c.fillRect(0,0,w,h)
+    c.translate(cx,cy);c.rotate(-.26)
+    for(let i=-1;i<=1;i++){
+     const a=(1-f)**3*5*i
+     line(c,-w*.42*f,a,w*.42*f,a,i?ice:white,(1-f)*4)
+    }
+    circle(c,0,0,36+156*Math.sqrt(f),gold,false,4*(1-f))
+    c.restore()
+    txt(c,'P A R R Y    /    反撃',cx,cy+79,18,gold,'center')
+   }
+   if(p.guard)circle(c,cx,cy,35+20*p.guard,ice,false,3)
+  }
+  for(const e of s.enemies){
+   if(!e.disabled||e.kind==='b')continue
+   const q=this.project(camera,e,e.y+forms[e.kind].half+.14)
+   if(q)txt(c,'×2   '+e.disabled.left.toFixed(1)+'s',q.x,q.y,16,gold,'center',mono,700)
+  }
+  const placed=[]
+  for(const hit of sim.numbers.values()){
+   const q=this.project(camera,hit.pos,hit.pos.y)
+   if(!q||placed.length>=9)continue
+   const age=t-hit.time,crit=hit.grade==='critical',weak=hit.grade==='weak'
+   const x=clamp(q.x+39,62,w-62)
+   let y=q.y-44-age*48
+   while(placed.some(v=>abs(v.x-x)<111&&abs(v.y-y)<37))y-=38
+   if(y<46)continue
+   placed.push({x,y})
+   c.save();c.globalAlpha=clamp((1-age)*4);c.shadowColor='#060608';c.shadowBlur=5
+   txt(c,(crit?'✦ ':weak?'◇ ':'')+hit.total,x,y,(crit?34:weak?29:23)+7*clamp(1-age*7),crit?'#ff806a':weak?'#ffdc68':white,'center',mono,800)
+   c.restore()
+  }
+  if(p.hurt>0||p.hp<55){
    const blood=c.createRadialGradient(cx,cy,h*.29,cx,cy,w*.58)
-   const alpha=clamp(p.hurt*1.38+(p.hp<28?.27+.092*sin(t*5):0),0,.85)
+   const alpha=clamp(p.hurt*1.15+clamp((55-p.hp)/55)*(.38+.068*sin(t*5)),0,.76)
    blood.addColorStop(0,'rgba(185,15,0,0)');blood.addColorStop(1,'rgba(205,30,0,'+alpha+')')
    c.fillStyle=blood;c.fillRect(0,0,w,h)
   }
@@ -315,11 +378,20 @@ export class Hud{
    txt(c,saved?'✓　オートセーブ':'TAB　マップ・記録',m+12,m+86,13,saved?ice:white)
    c.restore()
   }
+  const left=sim.remaining
+  if(left.total){
+   const label=left.pending?'増援待機 '+left.pending:left.alive?'交戦中':'死亡確認中'
+   plate(c,m,m+105,198,27)
+   txt(c,'室内 '+left.total+'　／　'+label,m+12,m+119,13,left.alive?gold:ice)
+  }
   const boss=s.enemies.find(e=>e.kind==='b')
   if(boss&&boss.hp>0){
    const bw=min(357,w*.29)
    plate(c,cx-bw*.5,m,bw,48)
-   txt(c,forms.b.name,cx,m+17,15,white,'center')
+   const label=boss.dive?boss.dive.warning?'隆起　／　回避':'潜行中':
+    boss.disabled?'無防備  ×2    '+boss.disabled.left.toFixed(1)+'s':forms.b.name
+   txt(c,label,cx,m+17,15,boss.dive?red:boss.disabled?gold:white,'center')
+   c.fillStyle=gold;c.fillRect(cx-bw*.5+11,m+41,(bw-22)*(boss.weakTotal||0)/(forms.b.hp*forms.b.breakRatio),2.5)
    c.fillStyle='#ccd4e02b';c.fillRect(cx-bw*.5+11,m+33,bw-22,5)
    c.fillStyle=red;c.fillRect(cx-bw*.5+11,m+33,(bw-22)*boss.hp/forms.b.hp,5)
   }
@@ -343,7 +415,7 @@ export class Hud{
    const dir=['天井','床下'].includes(cue.dir)?cue.dir:cos(offset)<-.51?'背後':cos(offset)>.86?'前方':sin(offset)<0?'左側':'右側'
    caption(c,dir+'　 '+cue.text,cx,h*.333,15,'#ffb181')
   }
-  if(reach)caption(c,reach.action,cx,stage.unlock?.after===reach.target.id?h*.236:cy+h*.138,17,reach.kind==='locked'?'#ffc495':reach.kind==='log'?ice:gold,reach.kind==='locked'?'':'E')
+  if(reach)caption(c,reach.action,cx,stage.unlock?.after===reach.target.id?h*.236:cy+h*.138,17,reach.kind==='locked'?'#ffc495':reach.kind==='log'?ice:gold,reach.kind==='locked'?'':'G')
   if(s.toast?.t>0)caption(c,s.toast.text,cx,p.showGuns>0?min(h*.697,h-m-167):h*.705,15,white)
   reticle(c,cx,cy,p)
   vitals(c,w,h,m,p)

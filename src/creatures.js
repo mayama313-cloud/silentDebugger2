@@ -1,3 +1,4 @@
+import { anatomy,animate,place } from './anatomy.js'
 import {PI,TAU,cos,sin,max,min,abs,mix,clamp,seeded} from './space.js'
 import { forms } from './arsenal.js'
 import {group,sphere,ring,tendril,pack,light,finish,releaseGeometry} from './mesh.js'
@@ -69,6 +70,12 @@ function maw(p,kit,scale=1,small=false){
  sculpt(q,meat,[[0,.19,.202,.034],[0,.229,.101,.059],[0,.258,-.067,.034],[0,.149,-.238,.006]])
  kit.glow(q,0,.043,-.318,.632,0xff310f,.43)
 }
+function mark(parent,kind){
+ const {offset:[x,y,z],r}=anatomy[kind],front=kind==='s'?1:-1
+ sphere(parent,iris,x,y,z,r,r,r,18)
+ sphere(parent,pupil,x,y,z+front*r*.54,r*.68,r*.72,r*.55,16)
+ sphere(parent,blackEye,x,y,z+front*r*1.06,r*.13,r*.49,r*.1)
+}
 function crawler(kit){
  const root=group(),body=jointAt(root,'breath')
  // Overlapping dorsal plates taper to a hooked tail.
@@ -84,7 +91,8 @@ function crawler(kit){
    sphere(q,crimson,s*r*.99,.022,-.088,.018,.027,.062,7)
   }
  }
- const head=jointAt(body,'head',0,.03,-.427)
+ const head=jointAt(body,'head',...anatomy.c.pivot)
+ mark(head,'c')
  maw(head,kit,1.13)
  pack(head,kit.materials.body)
  for(let s of [-1,1]){
@@ -154,7 +162,7 @@ function swim(kit){
   for(let i=0;i<5;i++)sphere(body,iris,s*(.269+.042*sin(i*.63)),.034+.079*i,-.379+.025*i,.037,.029,.034,8)
  }
  sphere(body,blackEye,0,.008,-.33,.266,.347,.153)
- eye(body,0,.034,-.428,.198,acid)
+ mark(body,'w')
  for(let i=0;i<18;i++){
   const a=i*TAU/18
   hook(body,ivory,[.223*cos(a),.273*sin(a),-.407],[.228*cos(a),.265*sin(a),-.523],[.167*cos(a),.195*sin(a),-.577],.024)
@@ -167,6 +175,7 @@ function swim(kit){
 function bruiser(kit){
  const root=group(),body=jointAt(root,'heavy')
  sculpt(body,meat,[[0,-.68,.194,.168],[0,-.301,.14,.371],[0,.06,.18,.475],[0,.42,.051,.501],[0,.664,.174,.159]],17,16)
+ mark(body,'h')
  const head=jointAt(body,'head',0,.399,-.398)
  maw(head,kit,1.37)
  for(let i=0;i<4;i++){
@@ -238,10 +247,8 @@ function echo(kit){
   hook(body,joint,[u*.67,v*.67,-.412],[u*.95,v*.94,-.116],[u*1.17,v*1.18,.34],.129)
   sphere(body,i%2?iris:crimson,u*.747,v*.747,-.422,.045,.049,.057,8)
  }
- let throat=jointAt(body,'heart',0,0,-.573)
- sphere(throat,iris,0,0,0,.334,.334,.256,20)
- sphere(throat,pupil,0,0,-.205,.179,.227,.1,26)
- sphere(throat,blackEye,0,0,-.294,.036,.168,.052,19)
+ let throat=jointAt(body,'heart',...anatomy.b.pivot)
+ mark(throat,'b')
  for(let i=0;i<27;i++){
   const a=i*TAU/27,r=.261+random()*.041,u=cos(a),v=sin(a)
   hook(throat,i%2?meat:gold,[u*r,v*r,-.05],[u*.187,v*.21,-.231],[u*.072,v*.086,-.305],.016)
@@ -301,43 +308,80 @@ function nest(kit){
  pack(body,kit.materials.body)
  return root
 }
-const builders={c:crawler,w:swim,h:bruiser,b:echo,n:nest}
-
-function animate(obj,e,t,rage){
- const {phase:f,side:s}=obj.userData
- const walk=e.phase||0,wind=e.wind||0,cycle=sin(walk+f),hit=e.flash>0?e.flash/.087:0
- const shake=sin(t*6.35+f)
- switch(obj.name){
-  case 'breath':
-   obj.position.y=.028*sin(t*4.15)+.032*sin(walk*2)-wind*.155+hit*.087
-   obj.rotation.x=wind*.35-hit*.27;obj.rotation.z=.041*sin(walk)
-   break
-  case 'leg':obj.rotation.y=.281*cycle*s;obj.rotation.z=s*max(0,cos(walk+f))*.212;break
-  case 'knee':obj.rotation.z=-s*max(0,cos(walk+f))*.148;break
-  case 'head':obj.rotation.y=.126*sin(t*2.6);obj.rotation.x=wind*.36+hit*.372;break
-  case 'jaw':obj.rotation.y=-s*(.08+.146*shake+wind*.722);obj.rotation.x=-wind*.375;break
-  case 'blade':obj.rotation.z=s*(.116*shake+wind*1.099);obj.rotation.x=e.charge>0?-.55:wind*.35;break
-  case 'frond':obj.rotation.z=.328*sin(t*2.68+f);obj.rotation.x=.24*cos(t*1.82+f)+wind*.47;break
-  case 'float':obj.rotation.z=.096*sin(t*2.115);obj.rotation.x=.072*sin(t*3.08)+hit*.161;break
-  case 'fluke':obj.rotation.y=s*(.341*sin(t*4.86)+wind*.549);obj.rotation.z=.16*s*shake;break
-  case 'heavy':obj.position.y=.037*sin(2*walk)-.132*wind+hit*.056;obj.rotation.x=-.341*wind+.226*hit;break
-  case 'arm':obj.rotation.x=.299*cycle+.776*wind;obj.rotation.z=.052*s*shake;break
-  case 'foot':obj.rotation.x=cycle*.49;break
-  case 'heart':obj.scale.setScalar(1+.053*shake+wind*.23+(rage?.15:0));obj.rotation.z=e.kind==='b'?t*1.16:0;break
-  case 'crown':obj.rotation.y=s*(.143*shake+.331*wind+(rage?.45:0));obj.rotation.z=.19*cos(t*4+f)+.17*wind*s;break
+// Five different silhouettes share the organ and limb rig used by the hit tests.
+function mutant(kit,kind){
+ const root=group(),spec=anatomy[kind],body=jointAt(root,spec.body)
+ const material=kit.materials.body
+ if(kind==='o'){
+  sphere(body,plume,0,0,.07,.451,.54,.412)
+  ring(body,meat,0,.12,-.322,.317,.088)
+  sphere(body,blackEye,0,.12,-.32,.297,.291,.048)
+  const globe=jointAt(body,'globe',...spec.pivot)
+  mark(globe,kind);pack(globe,material)
+  for(let j=0;j<10;j++){
+   const a=TAU*j/10,x=cos(a),y=sin(a)
+   hook(body,ivory,[x*.32,.12+y*.32,-.32],[x*.47,.12+y*.51,-.52],[x*.36,.12+y*.398,-.68],.056)
+  }
+ }else mark(body,kind)
+ if(kind==='s'){
+  sphere(body,joint,0,.04,.06,.67,.95,.64)
+  for(let j=0;j<6;j++){
+   const y=-.53+j*.281
+   sphere(body,j%2?chitin:shell,0,y,-.456,.94-.03*j,.246,.286,18)
+   hook(body,ivory,[0,y,-.61],[0,y+.03,-.83],[0,y+.12,-.92],.105)
+  }
+  ring(body,gold,0,.21,.674,.47,.069)
+ }else if(kind==='l'){
+  sculpt(body,indigo,[[0,-.96,.18,.09],[0,-.56,.22,.32],[0,.06,.054,.145],[0,.38,0,.36],[0,.81,.15,.051]],16,13)
+  ring(body,gold,0,.41,-.357,.252,.035)
+ }else if(kind==='m'){
+  sphere(body,meat,0,-.14,0,.61,.58,.605)
+  for(let i=0;i<12;i++){
+   const a=TAU*i/12,x=cos(a),z=sin(a)
+   hook(body,i%2?chitin:plume,[x*.32,-.31,z*.32],[x*.79,.21,z*.79],[x*.61,.75,z*.61],.171)
+   hook(body,joint,[x*.48,-.18,z*.48],[x*.75,-.71,z*.75],[x*1.13,-.8,z*1.13],.112)
+  }
+ }else if(kind==='r'){
+  sphere(body,plume,0,-.11,0,.47,.91,.4)
+  for(let i=0;i<7;i++)ring(body,i%2?shell:chitin,0,.6-i*.112,-.26,.258+i*.025,.053)
+  for(let i=0;i<3;i++)eye(body,0,.57-i*.133,-.44,.061,cyan)
  }
+ for(const side of [-1,1]){
+  if(kind!=='m'){
+   const h=forms[kind].height,foot=jointAt(body,'foot',side*.25,-.28,.08,side<0?PI:0,side)
+   const r=kind==='s'?.27:.117
+   sculpt(foot,kind==='s'?chitin:joint,[[0,0,0,r],[side*.145,-.32,.23,r*1.3],[side*.16,-h+.47,.06,r*.64],[side*.21,-h+.31,-.165,r*.72]])
+   pack(foot,material)
+  }
+  if(kind==='m')continue
+  const limb=jointAt(body,'lash',side*.31,.129,0,side,side)
+  if(kind==='l'){
+   for(let i=0;i<7;i++)hook(limb,i%2?indigo:shell,[0,.1,0],[side*.41,.48-.11*i,.11],[side*(.7+.064*i),.97-.226*i,.54],.092)
+  }else if(kind==='r'){
+   for(let j=0;j<9;j++)ring(limb,j%2?gold:joint,side*(.2+j*.069),.23-j*.093,-j*.114,.117,.035).rotation.y=j%2*.91
+   hook(limb,ivory,[side*.76,-.52,-.91],[side*.93,-.89,-1.11],[side*.69,-.61,-1.32],.109)
+  }else{
+   const r=kind==='s'?.244:.105
+   sculpt(limb,chitin,[[0,0,0,r],[side*.471,.23,.04,r],[side*.57,-.42,-.24,r*.77]])
+   hook(limb,shell,[side*.57,-.42,-.24],[side*.59,-.73,-.38],[side*.46,-.8,-.81],r*.94)
+  }
+  pack(limb,material)
+ }
+ pack(body,material)
+ return root
 }
+const builders={c:crawler,w:swim,h:bruiser,b:echo,n:nest}
 
 export class Creatures{
  constructor(kit){
   this.kit=kit;this.pool=new Map();this.templates={}
   for(let kind of new Set([...kit.sim.stage.breaches.map(v=>v.pack).join(''),...(kit.sim.stage.nests?['n']:[])]))
-   this.templates[kind]=builders[kind](kit)
+   this.templates[kind]=builders[kind]?builders[kind](kit):mutant(kit,kind)
  }
  update(s,t,dt){
   const visible=new Set()
   for(let e of [...s.enemies,...s.nests]){
-   if(!e.hp)continue
+   if(!e.hp&&!e.death)continue
    visible.add(e.id)
    let obj=this.pool.get(e.id)
    if(!obj){
@@ -350,14 +394,17 @@ export class Creatures{
     obj={root,shadow,rig};this.pool.set(e.id,obj)
    }
    const {root,shadow,rig}=obj
-   const k=e.kind==='n'?1:clamp(e.age/e.emerge),f=k*k*(3-2*k)
-   const start=e.source||e,leap=e.kind==='c'&&e.charge>0?.296*sin(PI*e.charge/.34):0
-   root.position.set(mix(start.x,e.x,f),mix(start.y,e.y,f)+leap,-mix(start.z,e.z,f))
-   root.rotation.set((1-f)*.949,e.yaw||0,(1-f)*.381,'YXZ')
-   root.scale.setScalar(.68+.32*f)
+   const f=place(root,e)
+   if(e.death){
+    const fall=1-e.death.left/e.death.duration
+    root.rotation.z+=fall*1.32
+    root.position.y*=1-fall*fall
+    root.scale.multiplyScalar(1-fall**3)
+   }
+   shadow.visible=root.visible=!e.dive||root.position.y>-1.97
    shadow.position.set(e.x,.042,-e.z)
    shadow.scale.setScalar(.68+f*.32)
-   for(let joint of rig)animate(joint,e,t+e.id*.41,s.done.enrage)
+   for(let joint of rig)animate(joint,e,s.time+e.id*.41,s.done.enrage)
   }
   for(let [id,obj] of this.pool)if(!visible.has(id)){
    obj.root.removeFromParent();obj.shadow.removeFromParent();obj.shadow.geometry.dispose();this.pool.delete(id)

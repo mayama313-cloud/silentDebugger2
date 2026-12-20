@@ -27,7 +27,7 @@ export const mats={
  led:light(0xeeffff,1.28),ice:light(0x82f4ff,1.35),teal:light(0x28ccdf,1.05),
  amber:light(0xffb335,1.3),red:light(0xff3d19,1.36),green:light(0x6cffbf,1.25),
  screen:light(0xffffff,1.07),print:finish(0xffffff,.53,.1),
- floor:finish(0xf2f3f4,.31,.48,0,1),soft:finish(0xb3b1a5,.88,.01,0,4)
+ floor:finish(0x778995,.26,.82,0,1),soft:finish(0xb3b1a5,.88,.01,0,4)
 }
 const primitives=new Map()
 const a=new T.Vector3(),b=new T.Vector3(),yUp=new T.Vector3(0,1,0)

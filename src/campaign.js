@@ -48,7 +48,8 @@ export const stages = [
    breach([0,16.4,3.7],'far',.56,28.7,'w'),
    breach([6,21,3.45],'floor',10.5,21,'c'),
    breach('power','rear',4.63,18.64,'cc',.6),
-   breach('gate','ceiling',1.2,34.1,'w',.48)
+   breach('gate','ceiling',1.2,34.1,'w',.48),
+   breach('key','far',0,13.6,'o',1.3)
   ]
  },
  {
@@ -95,7 +96,8 @@ export const stages = [
    breach([4.8,32,4.7],'floor',6,28.44,'w'),
    breach('air','rear',5.5,19.2,'ch',1.1),
    breach('link','ceiling',4.55,17.29,'wc',.7),
-   breach('gate','rear',-3.64,22.8,'cc')
+   breach('link','rear',-3.64,22.8,'cc',1.6),
+   breach([0,10,3.54],'far',0,19,'s',1.55)
   ]
  },
  {
@@ -136,11 +138,12 @@ export const stages = [
    breach([-8,14,4.24],'floor',-9,8,'c'),
    breach('crane','rear',-4.3,15.46,'wc',.28),
    breach([0,22.5,6.1],'ceiling',-2.1,28,'wc'),
-   breach([11,25.45,5.8],'far',23.29,26.55,'h'),
+   {...breach([11,25.45,5.8],'far',23.29,26.55,'h'),requires:'crane'},
    breach([19,26,4.1],'ceiling',19.35,28.18,'w'),
    breach('nests','rear',11.2,25.6,'ccw',.34),
    breach([-6,31,5.9],'far',-13,33.5,'ch'),
-   breach('release','ceiling',-.44,35.8,'ww',.3)
+   breach('release','ceiling',-.44,35.8,'ww',.3),
+   breach([0,11,3.62],'far',1.6,24,'l',1.6)
   ]
  },
  {
@@ -185,7 +188,8 @@ export const stages = [
    breach('start','ceiling',1.78,32,'w',4),
    breach('start','rear',-8.93,21.25,'ch',8),
    breach('start','far',8.81,28.26,'cw',13),
-   breach('start','floor',-1.96,16,'h',17)
+   breach('start','floor',-1.96,16,'h',17),
+   breach('start','far',-4.2,27,'m',2.8)
   ]
  },
  {
@@ -222,10 +226,11 @@ export const stages = [
   breaches:[
    breach([0,7,3.35],'ceiling',-5.8,9.1,'w'),
    breach('mute','rear',-2,9.3,'ch',.75),
-   breach('gate','ceiling',0,33,'b',.35),
-   breach([0,26.55,6.5],'rear',-12,26.36,'c',.9),
+   breach('gate','floor',0,33,'b',.35),
+   {...breach([0,26.55,6.5],'rear',-12,26.36,'c',.9),requires:'gate'},
    breach('enrage','far',11.4,29,'wc',.42),
-   breach('course','floor',9,30,'h',.88)
+   breach('course','floor',9,30,'h',.88),
+   breach('mute','far',-.2,14.2,'r',1.55)
   ]
  }
 ]

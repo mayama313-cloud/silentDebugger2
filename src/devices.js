@@ -192,14 +192,13 @@ export function terminals(kit){
 export function breaches(kit){
  const {sim,world,atlas:a,materials:m}=kit
  sim.stage.breaches.forEach((e,id)=>{
-  if(e.side==='rear'||e.side==='far')return
+  if(e.pack.includes('b')||e.side==='rear'||e.side==='far')return
   const floor=e.side==='floor',roof=e.side==='ceiling'
-  const height=currentRoom(sim.stage,e).h,scale=e.pack.includes('b')?2.09:1
+  const height=currentRoom(sim.stage,e).h
   const q=group(world,e.x,floor?.034:roof?height-(height>5?.94:.489):1.846,e.z,
     e.side==='left'?PI/2:e.side==='right'?-PI/2:0)
   q.rotation.x=(floor?-1:roof?1:0)*PI/2
   if(!roof&&!floor)q.translateZ(.421)
-  q.scale.setScalar(scale)
   const fixed=group(q)
   box(fixed,M.black,0,0,.031,1.681,1.377,.095)
   plate(fixed,M.gasket,0,0,-.019,1.46,1.129,a.grill(1))

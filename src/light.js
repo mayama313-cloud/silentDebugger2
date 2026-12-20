@@ -139,6 +139,12 @@ void main(){
   float fabric=step(3.5,kind);
   float grainDir=texture2D(grain,t*vec2(.15,3.2)).g-.5;
   float scratch=m.b;
+  #ifndef WEAPON
+    float oxide=smoothstep(.12,.39,grime+.22*fleck+.22*grainDir)*smoothstep(.48,.8,metal);
+    C=mix(C,vec3(.39,.133,.061)*(.79+fleck),oxide*.89);
+    rough+=oxide*.48;
+    metal*=1.-oxide*.8;
+  #endif
   C*=1.+fleck*(.079+fabric*.21)+grime*.082+grainDir*.122*metal;
   C+=vec3(.94,.92,.9)*scratch*(.034+.106*metal);
   if(organ>.1){
@@ -169,7 +175,7 @@ void main(){
     float bay=abs(mod(P.x+1.5,3.)-1.5);
     float aisle=(1.-smoothstep(2.8,3.2,abs(P.x)));
     float nearest=abs(abs(P.x)-1.43);
-    pool=.92+.084*cos(edge*2.094)+.042*cos(bay*2.094);
+    pool=.69+.22*cos(edge*2.094)+.042*cos(bay*2.094);
     pool+=.058*gaussian((P.y-2.64)*2.2);
     ao-=.36*exp(-max(P.y,0.)*4.8)*(1.-abs(N.y));
     ao-=.27*smoothstep(1.95,2.96,abs(P.x))*aisle*max(N.y,0.);
@@ -230,8 +236,8 @@ void main(){
     vec3 ln=normalize(l);
     col+=colors[i]*power*(.12+.86*max(0.,dot(ln,N)))*(C+.26);
    }
-   float haze=min(.33,1.-exp(-dist*dist*.00031));
-   col=mix(col,vec3(.54,.672,.75)*shade,haze);
+   float haze=min(.47,1.-exp(-dist*dist*.00065));
+   col=mix(col,vec3(.196,.285,.344)*shade,haze);
   #else
    col+=kickColor*flashPower*.68*smoothstep(.3,1.24,-P.z)*(.25+.72*C);
   #endif

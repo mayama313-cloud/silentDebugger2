@@ -59,7 +59,8 @@ export function sphereRay(p,d,q,r,height=r) {
 }
 
 export class World {
- constructor(stage){
+ constructor(stage,navRadius=.48){
+  this.navRadius=navRadius
   this.stage=stage
   this.segments=wallSections(stage)
   this.always=[]
@@ -87,10 +88,34 @@ export class World {
   const closed=this.barriers.filter(b=>(fraction[b.source.lock]||0)<.8)
   const key=closed.map(b=>b.source.lock).join('-')
   if(key===this.doorKey)return
+  this.doorFractions=fraction
+  this.underground?.setDoors(fraction)
   this.doorKey=key
   this.blocks=[...this.always,...closed]
   this.surfaces=[...this.blocks,...this.roofs]
   this.nav=null
+ }
+ // A separate navigation layer retains the hull and closed bulkheads.
+ // Surface collision is never toggled, even if pursuit is interrupted.
+ belowDeck(radius){
+  if(!this.underground||this.underground.navRadius!==radius){
+   const {rooms,doors}=this.stage
+   this.underground=new World({rooms,doors,props:[],goals:[],logs:[]},radius)
+   this.underground.setDoors(this.doorFractions)
+  }
+  return this.underground
+ }
+ surfacePoint(o,radius){
+  if(this.free(o,radius))return {x:o.x,z:o.z}
+  const below=this.belowDeck(radius)
+  for(let ring=1;ring<=32;ring++){
+   const r=ring*.2,count=Math.ceil(TAU*r/.24)
+   for(let i=0;i<count;i++){
+    const a=TAU*i/count,q={x:o.x+r*cos(a),z:o.z+r*sin(a)}
+    if(this.free(q,radius)&&below.clear(o,q,radius-.001))return q
+   }
+  }
+  return null
  }
  trace(p,d,margin=0){
   let closest=d.y<0?p.y/-d.y:100
@@ -121,7 +146,7 @@ export class World {
   const w=Math.ceil((max(...rs.map(r=>r.x1))+1-x0)*2)+1,h=Math.ceil((max(...rs.map(r=>r.z1))+1-z0)*2)+1
   const n=w*h,walk=new Uint8Array(n)
   const point=i=>({x:x0+i%w/2,z:z0+Math.floor(i/w)/2})
-  for(let i=0;i<n;i++)walk[i]=+this.free(point(i),.48)
+  for(let i=0;i<n;i++)walk[i]=+this.free(point(i),this.navRadius)
   const nearest=p=>{
    const ix=Math.round((p.x-x0)*2),iz=Math.round((p.z-z0)*2)
    let ret=-1,score=Infinity
@@ -158,7 +183,7 @@ export class World {
   const simplified=[out[0]]
   for(let i=0;i<out.length-1;){
    let j=out.length-1
-   while(j>i+1&&!this.clear(out[i],out[j],.45))j--
+   while(j>i+1&&!this.clear(out[i],out[j],this.navRadius-.03))j--
    simplified.push(out[j]);i=j
   }
   return simplified

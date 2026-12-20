@@ -63,6 +63,27 @@ function dust(g,w,h,seed,density){
  }
  g.restore()
 }
+// Corrosion starts at exposed fasteners. Runoff follows gravity on vertical panels.
+function corrosion(g,w,h,id,floor){
+ const r=seeded(721+id*23+(floor?7:0))
+ g.save()
+ for(let i=0;i<6;i++){
+  const x=i%2?w-(floor?28:20):floor?28:20
+  const y=(floor?[29,h/2,h-29]:[21,109,h-117])[i>>1]
+  const spread=6+21*r()
+  for(let k=0;k<84;k++){
+   const distance=spread*r()**2,a=r()*TAU
+   const u=x+distance*cos(a),v=y+distance*sin(a)
+   g.globalAlpha=.08+r()*.37
+   circle(g,u,v,.42+2.23*r(),k%3?'#5b2816':'#b25220')
+   if(!floor&&k%8===0){
+    const length=18+112*r()
+    line(g,u,v,u+2,v+length,fade(g,u,v,u,v+length,[[0,'#682311'],[1,'#68231100']]),1+r()*4)
+   }
+  }
+ }
+ g.restore()
+}
 function shadowEdge(g,w,h,v=.5){
  const c='rgba(22,34,40,'+v+')',m='rgba(22,34,40,'+v*.27+')'
  for(let [x,y,u,t] of [[0,0,0,h*.19],[0,h,0,h*.78],[0,0,w*.115,0],[w,0,w*.885,0]]){
@@ -108,6 +129,7 @@ function skin(g,w,h,id){
  txt(g,'△',96,h-60,17,'#202a2e')
  txt(g,'NO STEP     /     MAX   36 kPa',132,h-66,10,c)
  txt(g,'SERVICE BY AUTHORIZED CREW ONLY',132,h-54,7,c)
+ corrosion(g,w,h,id,false)
  dust(g,w,h,id+43,7200)
 }
 function floorArt(g,w,h,id){
@@ -135,6 +157,7 @@ function floorArt(g,w,h,id){
   g.strokeStyle=j%3?'#1f333f':'#ffffff';g.lineWidth=random()*2;g.stroke()
  }
  g.restore()
+ corrosion(g,w,h,id,true)
  dust(g,w,h,135+id,29000)
 }
 function weave(g,w,h,id){

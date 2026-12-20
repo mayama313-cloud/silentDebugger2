@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { PI,TAU,cos,sin,mix,clamp,max,min,approach,dist } from './space.js'
 import { plume } from './pyro.js'
+import { guardPose,parry } from './combat.js'
 import { guns } from './arsenal.js'
 import { group,point,plate,tube,drum,box,ring,sphere,hose,bar,pack,releaseGeometry,mats as M,finish,metal,light } from './mesh.js'
 
@@ -220,6 +221,22 @@ export class WeaponView{
   const c=this.canvas=document.createElement('canvas');c.width=192;c.height=94
   this.texture=new T.CanvasTexture(c);this.texture.colorSpace=T.SRGBColorSpace
   this.digitMaterial=new T.MeshBasicMaterial({map:this.texture,toneMapped:false})
+  const blade=this.blade=group(this.scene)
+  tube(blade,sleeve,[.24,-.26,-.35],[0,-.015,-.08],.086,.068)
+  tube(blade,M.rail,[.059,-.071,-.144],[.034,-.05,-.117],.081,.081)
+  tube(blade,M.gasket,[0,0,-.24],[0,0,.01],.029,.028,14)
+  for(let i=0;i<4;i++){
+   sphere(blade,guard,-.012,-.013,-.039-i*.039,.052,.042,.024)
+   box(blade,M.titanium,.025,.012,-.039-i*.039,.035,.031,.028,.008)
+  }
+  sphere(blade,M.rubber,.028,-.032,-.092,.06,.061,.095)
+  tube(blade,guard,[.051,.018,-.095],[-.018,.032,-.042],.028,.023)
+  box(blade,M.brass,0,0,0,.044,.149,.022,.006)
+  box(blade,M.chrome,0,0,.145,.016,.071,.29,.006)
+  box(blade,M.dark,.002,.01,.151,.018,.038,.281)
+  box(blade,M.ice,0,.014,.159,.02,.004,.222)
+  tube(blade,M.chrome,[0,0,.29],[0,.023,.432],.036,.001,4).scale.x=.009
+  pack(blade,kit.materials.hand)
   this.groups=guns.map((_,j)=>{
    const p=group(this.scene),rotor=group(p),arm=group(p)
    const h=[.207,.215,.248,.293][j]
@@ -272,7 +289,19 @@ export class WeaponView{
  }
  pose(p,t,dt){
   const j=p.gun,aim=p.aim,g=this.groups[j],style=guns[j]
-  for(let a of this.groups)a.root.visible=g===a
+  const guard=guardPose(p),draw=p.knife?guard:clamp((guard-.36)/.64)
+  for(let a of this.groups)a.root.visible=!p.knife&&g===a&&guard<.97
+  this.blade.visible=p.knife||draw>0
+  if(this.blade.visible){
+   const t=.56-p.swing,impact=p.stop?sin(PI*p.stop/parry.stop):0
+   const push=clamp(t/.14)*clamp((p.swing-.035)/(p.gouge?.18:.39))
+   const twist=p.gouge*sin(PI*clamp((t-.14)/.41))
+   const sway=.009*sin(p.stride)*p.moving
+   this.blade.position.set(mix(.264-.21*push,.19,draw),
+    mix(-.219+.165*push+sway-p.switchTime*.57-(p.knife?0:.58),-.098,draw),-.53-.25*push+.068*impact)
+   this.blade.rotation.set(mix(.38-.29*push,.28,draw),mix(.54-.41*push,1.35,draw),
+    mix(-.33+twist,-.68,draw)+impact*.23,'YXZ')
+  }
   this.display(j,p.ammo[j])
   const rest=1-aim,load=sin(PI*p.reload/style.reload),change=sin(PI*p.switchTime/.38)
   const lower=load+change*1.11+.159*p.run,move=p.moving*(1-.72*aim)*this.kit.settings.shake
@@ -287,9 +316,10 @@ export class WeaponView{
   let y=mix([-.308,-.315,-.355,-.395][j],-g.h,aim)+sin(2*p.stride)*.013*move
        +.004*sin(t*2.56)*rest-lower*.183-p.recoil*.011-relax*.183
   let z=mix([.416,.427,.517,.588][j],.124,aim)-p.recoil*.038
-  g.root.position.set(x,y,-z)
+  g.root.position.set(x+.31*guard,y-.77*guard,-z+.085*guard)
   g.root.rotation.set(.036*rest+p.recoil*.047-.28*lower-.16*relax,.203*rest+load*.357+p.sway*.16,
    .013*rest-.54*load-.05*p.run+.019*p.lean*rest,'YXZ')
+  g.root.rotation.x-=guard*.91;g.root.rotation.z-=guard*.83
   g.arm.position.set(-.061*load,-.167*load,.244*load)
   g.arm.rotation.z=load*.29;g.rotor.rotation.z=p.rotor
   const f=clamp(p.flash*16)*(this.kit.settings.flicker?1:.37)

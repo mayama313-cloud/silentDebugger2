@@ -1,3 +1,6 @@
+import { Blood,splatter } from './blood.js'
+import { sightLine } from './encounters.js'
+import { forms,diveRemaining } from './combat.js'
 import * as T from 'three'
 import { PI,TAU,sin,cos,min,max,hypot,clamp,along,dist,ray,intersect,abs,seeded } from './space.js'
 import { casing,plume } from './pyro.js'
@@ -39,6 +42,7 @@ export class Effects{
   this.kit=kit;this.world=kit.world
   this.debris=debrisMeshes(this.world)
   this.cloud=vaporTexture()
+  this.print=splatter();this.blood=new Blood(this);this.warnings=new Map()
   this.materials=[]
   this.motes=[];this.objects=[];this.missiles=new Map();this.lights=[]
   this.shock=new T.TorusGeometry(1,.016,6,60)
@@ -84,7 +88,7 @@ export class Effects{
  flash(pos,color,strength,life){
   this.lights.push({pos,color,strength,life,age:0})
  }
- hitMark(pos,d){
+ hitMark(pos,d,blood=0){
   if(!d)return
   const v=xyz(pos)
   let normal=new T.Vector3(0,1,0),sep=abs(pos.y)
@@ -97,10 +101,11 @@ export class Effects{
    if(abs(b.h-pos.y)<sep){normal.set(0,1,0);sep=abs(b.h-pos.y)}
    if(abs(b.y-pos.y)<sep){normal.set(0,-1,0);sep=abs(b.y-pos.y)}
   }
-  const patch=new T.Mesh(this.mark,basic(0x111923,{transparent:true,opacity:.89,map:this.cloud,depthWrite:false}))
+  if(blood&&sep>.09)return
+  const patch=new T.Mesh(this.mark,basic(blood?0x630415:0x111923,{transparent:true,opacity:.89,map:blood?this.print:this.cloud,depthWrite:false}))
   patch.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),normal)
   patch.position.copy(v).addScaledVector(normal,.006)
-  patch.rotateZ(rand()*PI);patch.scale.setScalar(.146+rand()*.09)
+  patch.rotateZ(rand()*PI);patch.scale.setScalar(blood||.146+rand()*.09)
   this.world.add(patch)
   this.scars.push(patch)
   if(this.scars.length>48){const m=this.scars.shift();m.removeFromParent();m.material.dispose()}
@@ -153,14 +158,19 @@ export class Effects{
     this.shine(pos,e.laser?0x63fbff:0xffa237,.91,.115,level)
     this.smoke(pos,1,.57);this.hitMark(pos,e.d)
     break
-   case 'blood':
-    this.spray(pos,e.crit?14:8,[0x4e1429,0x8a132e,0xc02618],.56,'shard')
-    this.shine(pos,0xff6443,.86,.106,level)
-    this.flash(pos,0xff5039,1.18,.122)
+   case 'blink':case 'parry':
+    this.spray(pos,e.type==='blink'?22:38,e.type==='blink'?[0x66ddff,0xddffff]:[0xffbd43,0xfff4db],.84)
+    this.flash(pos,e.type==='blink'?0x42aaff:0xffbb55,2.4,.25)
     break
+   case 'wound':this.blood.burst(pos,.61);break
+   case 'spray':this.blood.burst(pos,e.power||1.05);break
+   case 'blood':{
+    const force=e.weapon==='knife'?1.16:[.72,1.04,.59,1.38][e.weapon]
+    this.blood.burst(pos,force+(e.weak?.49:0)+(e.crit?.12:0),e.d)
+    break
+   }
    case 'death':
-    this.spray(pos,37,[0x241e2a,0x912137,0x3c2834,0x692232],1.45,'shard')
-    this.spray(pos,17,[0xff6637,0xffb435],1.17)
+    this.blood.burst(pos,1.5)
     this.smoke(pos,4,1.7,0x301c26);this.shine(pos,0xff461c,2.71,.33)
     this.flash(pos,0xff552a,2,.32)
     break
@@ -200,29 +210,146 @@ export class Effects{
     this.smoke(pos,7,1.93);this.flash(pos,0xffaf58,1.7,.29)
     break
    }
+   case 'lance':{
+    const a=xyz(e.src),b=xyz(e.end),length=a.distanceTo(b)
+    const axis=b.clone().sub(a).normalize(),mid=a.clone().lerp(b,.5)
+    for(let k=0;k<3;k++){
+     const beam=new T.Mesh(this.streak,basic(e.hook?0xb89665:[0x72051b,0xbf071d,0xff9477][k],{transparent:true}))
+     beam.quaternion.setFromUnitVectors(Y,axis)
+     this.object(beam,{x:mid.x,y:mid.y,z:-mid.z},.29,f=>{
+      const r=(1-f*f)*[.085,.049,.013][k]
+      beam.scale.set(r,length,r);beam.material.opacity=1-f
+      beam.position.y=mid.y+k*.043*(1-f)
+     })
+    }
+    if(!e.hook)for(let i=0;i<min(16,length*2);i++){
+     const v=a.clone().lerp(b,Math.random())
+     this.blood.burst({x:v.x,y:v.y,z:-v.z},.24)
+    }
+    break
+   }
    case 'trail':this.smoke(pos,1,.48);this.shine(pos,0xff8731,.78,.145);break
    case 'splash':this.spray(pos,16,[0xff5512,0xce1611],.74);this.shine(pos,0xff5118,1.8,.233);break
   }
  }
+ birth(boss){
+  if(!this.pool){
+   // Uneven meniscus with concentric oily highlights, lit from the fissure.
+   const material=new T.ShaderMaterial({
+    uniforms:{age:{value:0}},transparent:true,depthWrite:false,
+    vertexShader:`varying vec2 p;
+     void main(){p=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`varying vec2 p;
+     uniform float age;
+     void main(){
+      float a=atan(p.y,p.x);
+      float r=length(p)+.042*sin(a*9.+age)+.025*cos(a*17.)+.018*sin(p.x*53.+p.y*22.);
+      float wave=sin(34.*r-age*6.+sin(7.*a));
+      float rim=smoothstep(.68,.83,r);
+      vec3 c=mix(vec3(.084,.007,.024),vec3(.56,.027,.036),rim+.17*(wave+1.));
+      c+=vec3(.37,.16,.11)*pow(max(0.,wave),16.)*(.52+.44*cos(a*4.));
+      gl_FragColor=vec4(c,(1.-smoothstep(.83,.86,r))*.97);
+     }`
+   })
+   this.pool=new T.Mesh(this.mark,material)
+   this.mound=new T.Mesh(this.ball,basic(0x61101a))
+   this.world.add(this.mound)
+   this.pool.rotation.x=-PI/2
+   this.world.add(this.pool)
+  }
+  const t=boss.age,q=this.pool,dive=boss.dive
+  this.mound.position.set(boss.x,.012,-boss.z)
+  this.mound.visible=!!dive?.warning
+  const rise=dive?clamp(1-diveRemaining(boss)/forms[boss.kind].warning):0
+  this.mound.scale.set(1.32,.02+rise*.57,1.32)
+  q.material.uniforms.age.value=t
+  q.position.set(boss.x,.036,-boss.z)
+  q.scale.setScalar(dive?(3.8+1.6*rise)*(1+.073*sin(14*t)):6.48*clamp(t/2.8)*(1+.036*sin(6*t)))
+  if(t>(this.bubbleAt||0)){
+   this.bubbleAt=t+.047
+   const a=Math.random()*TAU,r=(.18+Math.random()*1.93)*clamp(t/2.8)
+   const pos={x:boss.x+sin(a)*r,y:.062,z:boss.z+cos(a)*r}
+   const bubble=new T.Mesh(this.ball,basic(0x860c18))
+   this.object(bubble,pos,.46,f=>bubble.scale.setScalar(.105*sin(PI*f)))
+   if(t>2.8)this.blood.burst(pos,.32)
+  }
+ }
+ warn(s,t){
+  const active=new Set()
+  for(const e of s.enemies){
+   if(!e.lock&&!e.dive?.warning)continue
+   active.add(e.id)
+   const ring=e.kind==='m'||e.kind==='s'||e.dive
+   let mesh=this.warnings.get(e.id)
+   if(!mesh){
+    mesh=new T.Mesh(ring?this.shock:this.streak,basic(0xff4827,{transparent:true,depthWrite:false}))
+    const orb=new T.Mesh(this.ball,basic(0xffbc87))
+    mesh.add(orb);this.world.add(mesh)
+    this.warnings.set(e.id,mesh)
+   }
+   mesh.material.opacity=.61+.25*sin(t*23)
+   const orb=mesh.children[0]
+   orb.visible=!ring
+   if(ring){
+    const q=e.kind==='m'?e.lock:e
+    mesh.position.set(q.x,.076,-q.z)
+    mesh.rotation.x=-PI/2
+    mesh.scale.setScalar(e.kind==='m'?forms.m.area:e.kind==='s'?forms.s.reach:forms.b.diveRadius)
+   }else{
+    const {src,end,depth}=sightLine(this.kit.sim,e)
+    const a=xyz(src),b=xyz(end),width=.006+.016*e.wind
+    mesh.position.copy(a).lerp(b,.5)
+    mesh.quaternion.setFromUnitVectors(Y,tmp.subVectors(b,a).normalize())
+    mesh.scale.set(width,max(.001,depth),width)
+    const radius=.055+.162*e.wind
+    orb.position.y=-.5+radius/max(.001,depth)
+    orb.scale.set(radius/width,radius/max(.001,depth),radius/width)
+   }
+  }
+  for(const [id,m] of this.warnings)if(!active.has(id)){
+   m.removeFromParent();m.material.dispose();m.children[0].material.dispose()
+   this.warnings.delete(id)
+  }
+ }
  update(s,t,dt){
+  this.warn(s,t)
   const u=this.kit.materials.uniforms
+  this.blood.update(dt)
   const live=new Set()
   for(const m of s.missiles){
    let ball=this.missiles.get(m.id)
    if(!ball){
     ball=new T.Mesh(this.ball,basic(m.friendly?0xffca49:0xff4f1e));ball.scale.setScalar(m.friendly?.083:.148)
     let glow=new T.Sprite(texMat(this.kit.spot,m.friendly?0xff8911:0xff3223,1.27));glow.scale.setScalar(9)
+    if(m.eye){
+     ball.scale.setScalar(.241);ball.material.color.setHex(0xf2d3b8)
+     const iris=new T.Mesh(this.ball,basic(0xc01b05)),pupil=new T.Mesh(this.ball,basic(0x1d0308))
+     iris.position.z=.79;iris.scale.set(.65,.65,.32)
+     pupil.position.z=1.08;pupil.scale.set(.19,.44,.12)
+     glow.scale.setScalar(3);glow.material.opacity=.48
+     ball.add(iris,pupil)
+     ball.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),xyz(m.v).normalize())
+    }
     ball.add(glow);this.world.add(ball);this.missiles.set(m.id,ball)
    }
    live.add(m.id)
    ball.position.set(m.x,m.y,-m.z)
   }
   for(const [id,b] of this.missiles)if(!live.has(id)){
-   b.removeFromParent();b.material.dispose();b.children[0].material.dispose();this.missiles.delete(id)
+   b.removeFromParent();b.traverse(o=>o.material.dispose());this.missiles.delete(id)
   }
   for(const l of this.lights)l.age+=dt
   this.lights=this.lights.filter(l=>l.age<l.life)
+  const boss=this.kit.sim.intro||s.enemies.find(e=>e.dive)
+  if(boss)this.birth(boss)
+  else if(this.pool){
+   const pool=this.pool
+   const size=pool.scale.x
+   this.pool=null;this.mound.removeFromParent();this.mound.material.dispose();this.mound=null
+   this.object(pool,{x:pool.position.x,y:.036,z:-pool.position.z},2,f=>pool.scale.setScalar(size*(1-f*f)))
+  }
   const hot=this.lights.map(l=>({...l,power:l.strength*(1-l.age/l.life)**2})).sort((a,b)=>b.power-a.power)
+  if(boss)hot.unshift({pos:{x:boss.x,y:.58,z:boss.z-1},power:3.2+.74*sin(5*boss.age),color:0xff1308})
   for(let m of s.missiles)hot.push({pos:m,power:1.06,color:0xff4622})
   for(let e of [...s.enemies,...s.nests])if(e.hp&&(e.wind>.3||e.kind==='n'||e.kind==='b')){
    hot.push({pos:e,power:e.kind==='n'?1.3:.55+e.wind*1.55,color:0xff411c})
@@ -272,9 +399,12 @@ export class Effects{
   }
  }
  dispose(){
+  this.print.dispose();this.blood.dispose()
+  this.pool?.material.dispose()
   for(let m of Object.values(this.debris)){m.dispose();m.material.dispose()}
   for(let o of this.objects)o.mesh.material.dispose()
-  for(let b of this.missiles.values()){b.material.dispose();b.children[0].material.dispose()}
+  this.mound?.material.dispose()
+  for(const objects of [this.missiles,this.warnings])for(const m of objects.values())m.traverse(o=>o.material.dispose())
   for(let q of this.scars)q.material.dispose()
   for(let g of [this.shock,this.streak,this.ball,this.mark,this.cloud])g.dispose()
  }

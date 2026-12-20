@@ -23,6 +23,7 @@ export async function soundBank() {
     if (!fmt || fmt.readUInt16LE(0)!==1 || fmt.readUInt16LE(14)!==16 ||
         ![1,2].includes(channels) || rate<8000 || rate>96000 ||
         !bytes?.length || bytes.length%(2*channels)) throw Error('Expected mono/stereo PCM16 in '+name)
+    if(/^impact[0-3]\.wav$/.test(name)&&channels!==1)throw Error('Expected mono impact in '+name)
     bank[name.slice(0,-4)]={rate,channels,pcm:bytes.toString('base64')}
   }
   if (!bank.shoe0 || !bank.rifle0 || !bank.passage) throw Error('Missing sound masters')

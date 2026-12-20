@@ -110,6 +110,11 @@ async function campaign(){
   await page.keyboard.press('r')
   assert.ok(await page.evaluate(()=>__orbit.sim.p.reload>0))
   await page.keyboard.press('f')
+  assert.ok(await page.evaluate(()=>__orbit.sim.p.knife&&!__orbit.sim.p.reload))
+  await page.keyboard.press('f')
+  await page.keyboard.press('q')
+  assert.ok(await page.evaluate(()=>!__orbit.sim.p.knife&&__orbit.sim.p.guard>0))
+  await page.keyboard.press('t')
   assert.ok(await page.evaluate(()=>__orbit.sim.p.torch))
   // Idle under attack to verify the failure state and automatic recovery.
   const dead=await page.evaluate(()=>{
@@ -162,7 +167,7 @@ async function campaign(){
      assert.equal(restored.gun,r.gun);assert.equal(restored.unlocked,r.weapons)
      await page.keyboard.press('1');await advance(.16);await advance(.16);await advance(.16)
      assert.equal((await read()).gun,0)
-     await page.keyboard.press('q');await advance(.1)
+     await page.mouse.wheel(0,120);await advance(.1)
      assert.equal((await read()).gun,1)
      await page.keyboard.press(String(stage+1));await advance(.16)
      assert.equal((await read()).gun,stage)

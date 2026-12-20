@@ -1,6 +1,7 @@
 // Deterministic input driver. It only looks, moves, changes weapons, interacts and shoots.
 // It uses the same route and line-of-sight queries as the map and enemy AI.
 import { ray,dist,distance3 } from '../src/space.js'
+import { organ } from '../src/anatomy.js'
 import { viewpoint } from '../src/arsenal.js'
 
 const collectAt=['power','roll','release','start','course']
@@ -12,7 +13,7 @@ export function pilot(sim,options={}){
  const take=dt=>{
   const eye=viewpoint(p)
   let key={}
-  const collect=options.logs!==false&&!s.logs.includes(s.index)&&sim.goal.id===collectAt[s.index]
+  const collect=!sim.hunt&&options.logs!==false&&!s.logs.includes(s.index)&&sim.goal.id===collectAt[s.index]
   const target=collect?log:sim.target()
   const nearest=sim.targets().filter(o=>world.trace(eye,ray(eye,o))>distance3(eye,o)-.08)
    .sort((a,b)=>dist(a,p)-dist(b,p))[0]
@@ -24,10 +25,10 @@ export function pilot(sim,options={}){
    const gun=s.unlocked>=4&&dist(nearest,p)<5.7?2:s.unlocked-1
    if(gun!==p.gun&&!p.switchTime)sim.equip(gun)
    if(delay<=0)key={fire:true,aim:true}
-   dir=nearest
+   dir=organ(nearest,s)||nearest
   }else if(collect&&at?.kind==='log'||!collect&&at?.kind==='goal'){
    sim.interact()
-  }else if(sim.goal.kind!=='defend'){
+  }else if(sim.goal.kind!=='defend'||sim.hunt){
    wait-=dt
    if(last!==target||!path.length||wait<=0){
     wait=.64

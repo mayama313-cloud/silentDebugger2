@@ -40,8 +40,8 @@ const back=btn('back','戻る','back')
 const tabs=['操作','映像','サウンド']
 const keys=[
  ['移動','W A S D'],['視点移動','マウス'],['射撃','左ボタン'],['精密照準','右ボタン'],
- ['走る','Shift'],['ジャンプ','Space'],['しゃがむ','C'],['再装填','R'],['武器選択','1 ～ 4'],['武器切替','Q / ホイール'],
- ['端末・アイテム','E'],['ライト','F'],['マップ・記録','Tab'],['消音切替','M'],['一時停止・設定','Esc / P'],['全画面切替','F11']
+ ['走る','Shift'],['ジャンプ','Space'],['しゃがむ','C'],['再装填','R'],['武器選択','1 ～ 4'],['武器切替','ホイール'],
+ ['ブリンク','E'],['パリィ','Q'],['ナイフ','F'],['端末・アイテム','G'],['ライト','T'],['マップ・記録','Tab'],['消音切替','M'],['一時停止・設定','Esc / P'],['全画面切替','F11']
 ]
 export function settingsBody(tab,s){
  const range=(key,name,min,max,step=.01,unit='')=>{
@@ -141,7 +141,7 @@ export function buildPanel(app){
    html=panel('Equipment　/　'+s.unlocked+' of 4','装備',
     '<div class="loadout">'+guns.map((g,i)=>i<s.unlocked?
       '<button class="gun-spec" data-action="equip:'+i+'" style="--accent:'+g.color+'"><span><kbd>'+(i+1)+'</kbd>　'+g.model+'　'+g.name+
-      '　'+g.type+'</span><span>'+g.hint+'</span><small>'+s.p.ammo[i]+' / '+g.mag+'　　'+(s.p.gun===i?'装備中':'選択して再開')+'</small></button>':
+      '　'+g.type+'</span><span>'+g.hint+'</span><small>'+s.p.ammo[i]+' / '+g.mag+'　　'+(!s.p.knife&&s.p.gun===i?'装備中':'選択して再開')+'</small></button>':
       '<div class="not-issued">'+icon('lock')+' 第 '+(i+1)+' ステージで入手</div>'
     ).join('')+'</div>'+actions(back,btn('resume','探索を再開','play','primary')),true)
    break

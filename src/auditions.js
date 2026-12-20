@@ -17,6 +17,8 @@ export const auditions={
  vent:{title:'換気口の襲撃',room:'freight',events:[[0,'rattle',.61,-.73],[.88,'vent',.78,-.71],[.95,'snarl',.81,-.68],[1.54,'clatter',.67,-.35],[1.99,'clatter',.79,-.19]]},
  laser:{title:'貫通レーザー',room:'lab',events:[[0,'laser'],[.673,'laser']]},
  chain:{title:'ガトリング',room:'cargo',events:[[0,'spin',.72],...burst('chain',19,.051,.234)]},
+ impacts:{title:'命中 ／ KR・VX・GA・RL',room:'hall',events:[0,1,2,3].map(i=>[i*.6,'impact'+i])},
+ counter:{title:'パリィ → 弱点刺突',room:'lab',events:[[0,'parry'],[.68,'slash'],[.82,'gouge'],[.82,'pierce',.58]]},
  rocket:{title:'ロケットランチャー',room:'core',events:[[0,'rocket'],[.653,'blast',.78,.185]]}
 }
 

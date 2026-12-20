@@ -5,6 +5,8 @@ export const rate=44100
 // Each index chooses actual takes, not just a playback speed. Stop/reload
 // timing is in seconds and follows the weapon animation in arsenal.js.
 export const variations={
+ collapse:2,dive:2,eruption:2,bloodRay:3,
+ impact0:4,impact1:3,impact2:4,impact3:3,pierce:3,slash:3,cut:3,gouge:3,parry:2,blink:2,birth:1,
  rifle:8,chain:8,tail:3,laser:3,rocket:3,blast:3,spin:1,
  step:4,stepGrate:4,land:3,jump:2,casing:4,ricochet:5,bolt:3,swap:3,
  reload0:2,reload1:2,reload2:2,reload3:2,hit:4,wound:3,acid:3,break:3,rupture:2,
@@ -210,6 +212,58 @@ export function renderCue(bank,name,index=0){
    layer('slide'+take,.006,.53,1.46)
    layer('ring',.012,.36,1.3,{offset:rand(.07,.271),duration:.28,fade:.102})
    if(index===1||index===4)chirp(.008,.157,.096,3912,1320,3.08)
+   break
+  case 'impact0':case 'impact1':case 'impact2':case 'impact3':{
+   const j=Number(name.at(-1)),speed=rand(.92,1.09)*[1.18,.84,1.52,.66][j]
+   const duration=[.146,.31,.091,.46][j]
+   if(bank[name]?.channels===1){
+    layer(name,0,.85,rand(.96,1.04),{duration,fade:.016})
+    break
+   }
+   layer('flesh',0,.77,speed,{duration})
+   layer('shell',.004,.45,speed,{duration})
+   if(j===1)chirp(.006,.26,.39,3410,366,5)
+   if(j===0||j===3)layer('weight',.009,.74,speed,{duration})
+   if(j===3)layer('wet',.032,.68,speed)
+   break
+  }
+  case 'pierce':case 'parry':
+   layer('ring',0,.68,rand(1.24,1.58),{duration:name==='pierce'?.15:.57})
+   if(name==='parry'){
+    layer('slam',0,.8,1.41)
+    chirp(.025,.39,.28,540,1760,4)
+    chirp(.004,.5,.55,205,34,4.5)
+    layer('ring',.435,.56,.78,{attack:.025,duration:.5})
+    layer('crack',.492,.58,1.33)
+   }
+   break
+  case 'slash':case 'blink':
+   layer('pressure',0,.74,rand(1.32,1.78),{duration:.24,bend:.52})
+   if(name==='blink')chirp(0,.25,.3,1488,71,4)
+   break
+  case 'cut':case 'gouge':
+   layer('flesh',0,.98,rand(.82,1.12))
+   if(name==='gouge'){
+    layer('wet',.056,.92,.79)
+    layer('crack',.15,.74,.88)
+   }
+   break
+  case 'bloodRay':
+   layer('wet',0,.78,rand(1.62,1.91))
+   layer('pressure',.013,.62,1.75,{bend:.46,duration:.49})
+   chirp(0,.36,.35,2170,103,5.4)
+   break
+  case 'collapse':case 'eruption':case 'dive':
+   layer('duct',0,.68,rand(.55,.88))
+   layer('wet',.03,.75,name==='dive'?.54:1.11)
+   if(name==='collapse')layer('slam',.46,.95,.57)
+   if(name==='eruption')layer('crack',.014,.84,.77)
+   chirp(0,.84,.55,name==='dive'?175:51,name==='dive'?32:88,3)
+   break
+  case 'birth':
+   for(let i=0;i<7;i++)layer('wet',i*.43,.55,rand(.51,.98))
+   layer('roar',1.45,.67,.49,{bend:1.28})
+   chirp(.1,3.72,.53,32,83,.65)
    break
   case 'wound':case 'hit':case 'acid':case 'break':case 'rupture':case 'spit':{
    const kill=name==='rupture'||name==='break',heavy=name==='rupture',hurt=name==='wound'
