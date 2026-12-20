@@ -294,6 +294,7 @@ class Game{
   if(this.cinematic)this.film.play(this,dt)
   else if(this.mode==='play'){
    const sim=this.sim
+   this.controls.applyMouse()
    this.acc+=min(.16,dt)
    while(this.acc>=step&&sim.active){
     sim.tick(step,this.controls.sample())

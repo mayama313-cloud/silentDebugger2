@@ -5,8 +5,75 @@ import {Soundscape} from '../src/audio.js'
 import {variations,renderCue,rate,decodeTake} from '../src/foley.js'
 import {auditions} from '../src/auditions.js'
 import {signals} from '../src/samples.js'
+import {Simulation} from '../src/simulation.js'
 
 const bank=await soundBank()
+
+function testMixer(){
+ const nodes=[]
+ const ctx={currentTime:0,state:'running',sampleRate:48000,destination:{},
+  createBuffer(ch,length,hz){
+   const channels=Array.from({length:ch},()=>new Float32Array(length))
+   return {length,duration:length/hz,getChannelData:i=>channels[i],copyToChannel:(a,i)=>channels[i].set(a)}
+  }}
+ for(const type of ['Gain','DynamicsCompressor','WaveShaper','BiquadFilter','Convolver','Delay',
+  'BufferSource','StereoPanner','Oscillator','Panner']){
+  ctx['create'+type]=()=>{
+   const node={context:ctx,typeName:type,connect(){},disconnect(){this.disconnected=true},start(){},stop(){}}
+   for(const key of ['gain','threshold','knee','ratio','attack','release','frequency','Q','delayTime',
+    'playbackRate','pan','positionX','positionY','positionZ']){
+    node[key]={setTargetAtTime(){},setValueAtTime(){},cancelScheduledValues(){},
+     exponentialRampToValueAtTime(){},linearRampToValueAtTime(){}}
+   }
+   nodes.push(node)
+   return node
+  }
+ }
+ const mixer=new Soundscape({master:1,effects:1,music:1},bank)
+ mixer.start(ctx)
+ return {ctx,mixer,nodes}
+}
+
+test('busy mixer protects player sounds, reuses buffers and releases all transient nodes',()=>{
+ const {ctx,mixer,nodes}=testMixer()
+ const count=mixer.buffers.size
+ assert.equal(count,signals.length+Object.values(variations).reduce((a,b)=>a+b,0))
+ assert.equal(nodes.filter(n=>n.typeName==='DynamicsCompressor').length,1)
+ const first=nodes.length
+ mixer.sim=new Simulation()
+ const p=mixer.sim.p
+ const pos={x:p.x+1,y:1,z:p.z}
+ mixer.note(mixer.env,0,440,440,.1,1)
+ mixer.play('step')
+ mixer.play('growl',pos)
+ for(let i=0;i<1000;i++)assert.equal(mixer.play('growl',pos),undefined)
+ for(const name of Object.keys(variations))mixer.play(name,pos)
+ assert.equal(mixer.voices.size,20)
+ for(const name of signals)mixer.play(name)
+ assert.equal(mixer.voices.size,24)
+ assert.equal(mixer.buffers.size,count)
+ for(const n of nodes.slice(first))n.onended?.()
+ assert.ok(nodes.slice(first).every(n=>n.disconnected))
+ assert.equal(mixer.voices.size,0)
+ assert.equal(mixer.sources.size,0)
+ ctx.currentTime=.059
+ assert.equal(mixer.play('growl',pos),undefined)
+ ctx.currentTime=.06
+ assert.ok(mixer.play('growl',pos))
+})
+
+test('scheduled bursts keep their cadence and suspended audio can resume',()=>{
+ const {mixer,ctx}=testMixer()
+ mixer.preview('chain')
+ assert.equal([...mixer.sources].filter(v=>v.name==='chain').length,19)
+ mixer.silenceEvents()
+ assert.ok(mixer.play('chain'))
+ assert.equal(mixer.play('chain'),undefined)
+ ctx.state='suspended'
+ ctx.resume=async()=>{ctx.state='running'}
+ mixer.resume()
+ assert.equal(ctx.state,'running')
+})
 
 test('Every take and suit cue renders finite, bounded PCM with silence at the splice',()=>{
  const used=new Set()

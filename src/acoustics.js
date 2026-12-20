@@ -89,7 +89,7 @@ export function position(v,head,sim,stereo){
   pan.connect(v.direct)
   locate(v,sim,true)
  }else if(stereo){
-  const p=ctx.createStereoPanner()
+  const p=v.stereo=ctx.createStereoPanner()
   p.pan.value=clamp(stereo,-1,1);head.connect(p);p.connect(v.gain)
  }else head.connect(v.gain)
 }

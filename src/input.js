@@ -1,5 +1,5 @@
 import { toggleKnife } from './arsenal.js'
-import { clamp,mix } from './space.js'
+import { mix } from './space.js'
 
 export class Controls{
  constructor(app){
@@ -8,7 +8,8 @@ export class Controls{
   this.keys=new Set()
   this.reset()
   const on=(name,fn,opts)=>window.addEventListener(name,fn,opts)
-  on('keydown',e=>this.key(e))
+  on('keydown',e=>{app.audio.resume();this.key(e)})
+  on('pointerdown',()=>app.audio.resume())
   on('keyup',e=>this.keys.delete(e.code))
   on('mousedown',e=>{
    const {mode}=this.app
@@ -27,20 +28,30 @@ export class Controls{
    if(e.button===2)this.aim=false
   })
   on('mousemove',e=>{
-   if(app.mode!=='play'||document.pointerLockElement!==this.canvas&&!(e.buttons&3))return
-   const {settings:s,sim}=app
-   const sensitivity=.00208*s.sensitivity*mix(1,s.ads,sim.p.aim)
-   sim.turn(clamp(e.movementX,-480,480)*sensitivity,clamp(e.movementY,-480,480)*sensitivity*(s.invert?1:-1))
+   if(document.pointerLockElement===this.canvas){
+    if(this.skipMoves>0){this.skipMoves--;return}
+   }else if(!(e.buttons&3))return
+   if(app.mode!=='play'||app.busy)return
+   const {movementX:x,movementY:y}=e
+   if(!Number.isFinite(x)||!Number.isFinite(y)||Math.abs(x)>150||Math.abs(y)>150)return
+   this.mouseX+=x
+   this.mouseY+=y
   })
   on('wheel',e=>{
+   app.audio.resume()
    if(app.mode!=='play'||!e.deltaY)return
    e.preventDefault()
    if(performance.now()-this.lastWheel<125)return
    this.lastWheel=performance.now();app.sim.cycle(Math.sign(e.deltaY))
   },{passive:false})
   on('contextmenu',e=>{if(app.mode==='play'||app.cinematic)e.preventDefault()})
+  document.addEventListener('pointerlockerror',()=>this.legacyLockError?.())
   document.addEventListener('pointerlockchange',()=>{
+   this.pendingLock=this.legacyLockError=null
+   this.mouseX=this.mouseY=0
+   this.skipMoves=0
    if(document.pointerLockElement===this.canvas){
+    this.skipMoves=3
     if(app.mode!=='play'&&!app.cinematic&&!app.busy)document.exitPointerLock()
     this.locked=true
    }else{
@@ -53,23 +64,45 @@ export class Controls{
    if(document.hidden){
     if(app.mode==='play')app.pause()
     app.audio.ctx?.suspend().catch(()=>{})
-   }else app.audio.ctx?.resume().catch(()=>{})
+   }else app.audio.resume()
    app.lastFrame=performance.now()
   })
  }
- lock(){
-  if(document.pointerLockElement||!this.canvas.requestPointerLock)return
-  try{this.canvas.requestPointerLock()?.catch(()=>this.unavailable())}catch{this.unavailable()}
+ applyMouse(){
+  const x=this.mouseX,y=this.mouseY
+  this.mouseX=this.mouseY=0
+  if(!x&&!y)return
+  const {settings:s,sim}=this.app
+  const sensitivity=.00208*s.sensitivity*mix(1,s.ads,sim.p.aim)
+  sim.turn(x*sensitivity,y*sensitivity*(s.invert?1:-1))
+ }
+ lock(raw=true){
+  if(document.pointerLockElement||!this.canvas.requestPointerLock||this.pendingLock)return
+  const failed=()=>{
+   if(this.pendingLock!==failed)return
+   this.pendingLock=this.legacyLockError=null
+   if(raw)this.lock(false)
+   else this.unavailable()
+  }
+  this.pendingLock=failed
+  try{
+   const result=raw?this.canvas.requestPointerLock({unadjustedMovement:true}):this.canvas.requestPointerLock()
+   // Older implementations only signal failure through pointerlockerror.
+   if(result)result.catch(failed)
+   else this.legacyLockError=failed
+  }catch{failed()}
  }
  unavailable(){
   if(this.app.mode==='play')this.app.notify('画面をクリックでマウス固定　／　右ドラッグ・矢印キーでも視点移動')
  }
  release(){
+  this.pendingLock=this.legacyLockError=null
   this.locked=false
   if(document.pointerLockElement===this.canvas)document.exitPointerLock()
   this.reset()
  }
  reset(){
+  this.mouseX=this.mouseY=0
   this.keys.clear()
   this.fire=this.tap=this.aim=this.jump=false
   this.lastWheel=-Infinity

@@ -12,33 +12,59 @@ const levels={
  door:.63,crane:.66,power:.57
 }
 const distant=new Set(['rifle','laser','rocket','chain','blast','vent','slam','howl'])
+// Shared by one-shot effects and music notes. Permanent ambience has a fixed graph.
+const voiceLimit=24
+const cues=[...signals,...Object.keys(variations)].flatMap(name=>
+ Array.from({length:variations[name]??1},(_,i)=>[name,i]))
 export class Soundscape{
  constructor(settings,bank=__SOUND_BANK__){
   this.settings=settings
   this.sources=new Set();this.buffers=new Map();this.r=seeded(920)
   this.mode='title';this.next=0;this.beat=0
   this.bank=bank;this.ready=new Map();this.last=new Map()
+  this.cooldowns=new Map();this.voices=new Set();this.loops=new Map()
   this.foot=1;this.lastShot=-1
  }
  warm(){
-  if(typeof Worker==='undefined'||typeof __SOUND_WORKER__==='undefined')return
-  const names=[...signals,...Object.keys(variations)]
-  const queue=names.flatMap(name=>Array.from({length:variations[name]??1},(_,i)=>[name,i]))
+  if(this.warming||this.warmed)return
+  if(typeof Worker==='undefined'||typeof __SOUND_WORKER__==='undefined')return this.prepareAll()
+  this.warming=true
   const url=URL.createObjectURL(new Blob([__SOUND_WORKER__],{type:'text/javascript'}))
   try{
    const worker=new Worker(url,{name:'ISANA audio'})
    worker.onmessage=({data})=>{
     if(!data){URL.revokeObjectURL(url);this.warmed=true;return}
-    if(!this.buffers.has(data.key))this.ready.set(data.key,data.pcm)
+    this.prepare(data.key,data.pcm)
    }
-   worker.onerror=e=>{e.preventDefault();URL.revokeObjectURL(url);worker.terminate()}
-   worker.postMessage({queue,bank:this.bank})
-  }catch{URL.revokeObjectURL(url)}
+   worker.onerror=e=>{e.preventDefault();URL.revokeObjectURL(url);worker.terminate();this.prepareAll()}
+   worker.postMessage({queue:cues,bank:this.bank})
+  }catch{URL.revokeObjectURL(url);this.prepareAll()}
+ }
+ prepareAll(){
+  for(const [name,i] of cues){
+   const key=name+':'+i
+   if(!this.buffers.has(key)&&!this.ready.has(key))this.prepare(key,renderCue(this.bank,name,i))
+  }
+  this.warmed=true
+ }
+ prepare(key,pcm){
+  if(this.buffers.has(key))return
+  if(!this.ctx){this.ready.set(key,pcm);return}
+  const b=this.ctx.createBuffer(1,pcm.length,rate)
+  b.copyToChannel(pcm,0)
+  this.buffers.set(key,b)
+  this.ready.delete(key)
+ }
+ resume(){
+  const ctx=this.ctx
+  if(ctx?.state==='suspended'||ctx?.state==='interrupted')ctx.resume().catch(()=>{})
  }
  start(context=null){
-  if(this.ctx){if(this.ctx.state!=='running')this.ctx.resume().catch(()=>{});return}
+  if(this.ctx){this.resume();return}
   if(!context&&!window.AudioContext)return
   const ctx=this.ctx=context||new AudioContext({latencyHint:'interactive'})
+  for(const [key,pcm] of this.ready)this.prepare(key,pcm)
+  if(!this.warming&&!this.warmed)this.prepareAll()
   this.main=gainNode(ctx,outputStage(ctx),0)
   this.sfx=gainNode(ctx,this.main,0);this.music=gainNode(ctx,this.main,0)
   this.env=gainNode(ctx,this.music,1);this.drama=gainNode(ctx,this.env,.001)
@@ -49,7 +75,7 @@ export class Soundscape{
   this.feed=this.loop('ratchet',this.drive,.34,.46)
   this.bed()
   this.apply()
-  if(!context)ctx.resume().catch(()=>{})
+  if(!context)this.resume()
  }
  change(g,v,fade=.044){
   if(!g||!this.ctx)return
@@ -74,14 +100,15 @@ export class Soundscape{
   if(mode==='pause'||mode==='title')this.silenceEvents()
  }
  stopVoice(v,t){
-  if(!v)return
+  if(!v||v.end<=t)return
   // Fade an in-flight voice. A scheduled one can be cancelled before it starts.
-  if(t<=v.start)v.src.stop(t)
-  else{v.gain.gain.setTargetAtTime(0,t,.004);v.src.stop(t+.023)}
+  if(t<=v.start)v.end=t
+  else{v.gain.gain.setTargetAtTime(0,t,.004);v.end=min(v.end,t+.023)}
+  v.src.stop(v.end)
  }
  silenceEvents(){
   for(const v of this.sources)this.stopVoice(v,this.ctx.currentTime)
-  this.sources.clear();this.lastShot=-1;this.tail=null;this.reload=null
+  this.sources.clear();this.cooldowns.clear();this.lastShot=-1;this.tail=null;this.reload=null
  }
  stopPreview(){
   this.silenceEvents()
@@ -111,21 +138,24 @@ export class Soundscape{
   if((name==='rifle'||name==='chain')&&last!==undefined&&i%4===last%4)i=(i+1)%n
   this.last.set(name,i)
   const key=name+':'+i
-  if(!this.buffers.has(key)){
-   const pcm=this.ready.get(key)??renderCue(this.bank,name,i)
-   this.ready.delete(key)
-   const b=this.ctx.createBuffer(1,pcm.length,rate)
-   b.copyToChannel(pcm,0);this.buffers.set(key,b)
-  }
+  // A first click can arrive while the worker is still preparing this take.
+  if(!this.buffers.has(key))this.prepare(key,renderCue(this.bank,name,i))
   return this.buffers.get(key)
+ }
+ hasRoom(t,limit){
+  // Count future starts too, but allow sequential cues in a scheduled preview.
+  for(const v of this.voices)if(v.end>t&&v.end>v.start&&--limit===0)return false
+  return true
  }
  play(name,pos=null,level=1,when=null,stereo=0){
   const ctx=this.ctx
   if(!ctx||this.settings.muted||level<=0)return
-  if(this.sources.size>(name==='casing'?38:threats.has(name)?72:62))return
   if(pos&&this.sim&&dist(pos,this.sim.p)>33)return
   const auto=name==='rifle'||name==='chain'
   let t=when??ctx.currentTime
+  if(t+1e-6<(this.cooldowns.get(name)??0))return
+  const secondary=threats.has(name)||pos||name==='casing'||name==='tail'
+  if(!this.hasRoom(t,secondary?voiceLimit-4:voiceLimit))return
   if(auto){
    // Keep two simulation ticks delivered by one slow frame from stacking
    // their transients on the same sample, without queuing a late burst.
@@ -134,6 +164,8 @@ export class Soundscape{
    this.stopVoice(this.tail,t)
    this.lastShot=t;this.lastGun=name
   }
+  const cooldown=(auto||name==='tail') ? .04 : .06
+  this.cooldowns.set(name,t+cooldown)
   if(name==='swap'||name.startsWith('reload'))this.stopVoice(this.reload,t)
   if(name==='step'||name==='stepGrate'){this.foot*=-1;stereo=this.foot*.092}
   const src=ctx.createBufferSource();src.buffer=this.buffer(name)
@@ -148,10 +180,12 @@ export class Soundscape{
    v.send=gainNode(ctx,this.rooms.input,amount)
    gain.connect(v.send)
   }
-  this.sources.add(v)
+  v.end=t+src.buffer.duration/src.playbackRate.value
+  this.sources.add(v);this.voices.add(v)
   src.onended=()=>{
-   src.disconnect();v.pan?.disconnect();v.filter?.disconnect();v.send?.disconnect();gain.disconnect()
-   this.sources.delete(v)
+   src.disconnect();v.pan?.disconnect();v.stereo?.disconnect();v.direct?.disconnect()
+   v.filter?.disconnect();v.send?.disconnect();gain.disconnect()
+   this.sources.delete(v);this.voices.delete(v)
    if(this.tail===v)this.tail=null
    if(this.reload===v)this.reload=null
   }
@@ -162,7 +196,8 @@ export class Soundscape{
  }
  loop(key,bus,speed,volume,stereo=0){
   const ctx=this.ctx,src=ctx.createBufferSource()
-  src.buffer=takeBuffer(ctx,this.bank,key)
+  if(!this.loops.has(key))this.loops.set(key,takeBuffer(ctx,this.bank,key))
+  src.buffer=this.loops.get(key)
   src.loop=true;src.playbackRate.value=speed
   const pan=ctx.createStereoPanner();pan.pan.value=stereo
   src.connect(pan);pan.connect(gainNode(ctx,bus,volume));src.start()
@@ -182,13 +217,17 @@ export class Soundscape{
   }
  }
  note(bus,t,freq,end,volume,dur,attack=.008,stereo=0,type='sine'){
+  if(!this.hasRoom(t,voiceLimit-8))return
   const ctx=this.ctx,q=ctx.createOscillator(),g=ctx.createGain(),pan=ctx.createStereoPanner()
   q.type=type;q.frequency.setValueAtTime(freq,t);q.frequency.exponentialRampToValueAtTime(end,t+dur)
   pan.pan.value=stereo
   g.gain.setValueAtTime(.00001,t);g.gain.linearRampToValueAtTime(volume,t+attack)
   g.gain.exponentialRampToValueAtTime(.00001,t+dur)
   q.connect(pan);pan.connect(g);g.connect(bus)
-  q.start(t);q.stop(t+dur+.006)
+  const voice={start:t,end:t+dur+.006}
+  this.voices.add(voice)
+  q.onended=()=>{q.disconnect();pan.disconnect();g.disconnect();this.voices.delete(voice)}
+  q.start(t);q.stop(voice.end)
  }
  schedule(t,k){
   const r=this.r,i=this.sim?.s.index||0,base=[73.416,65.406,55,48.99,73.416][i]

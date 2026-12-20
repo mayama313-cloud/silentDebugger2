@@ -5,6 +5,7 @@ import { forms, guns, weaponsTick, moveMissiles, reload, selectWeapon, viewpoint
 import { encounters,clearance,finishDeaths,muster } from './encounters.js'
 
 export const saveVersion=5
+const pitchLimit=85*Math.PI/180
 export const pad=n=>String(n).padStart(2,'0')
 export const clock=t=>pad(Math.floor(t/60))+':'+pad(Math.floor(t%60))
 
@@ -324,7 +325,7 @@ export class Simulation{
  }
  turn(dx,dy){
   if(!this.active||this.intro)return
-  this.p.yaw+=dx;this.p.pitch=clamp(this.p.pitch+dy,-1.41,1.41)
+  this.p.yaw+=dx;this.p.pitch=clamp(this.p.pitch+dy,-pitchLimit,pitchLimit)
   this.p.sway=clamp(this.p.sway+dx,-.12,.12)
  }
  tick(dt,input={}){
